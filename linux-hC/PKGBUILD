@@ -127,7 +127,9 @@
 # 5. Run kernel build again with the _autofdo_profile_name path to profile specified
 : "${_autofdo:=yes}"
 
-# Name for the AutoFDO profile
+# Name of the AutoFDO profile
+# Custom profiles can also be used.
+# Run updpkgsums after changing or replacing the profile.
 : "${_autofdo_profile_name:=hC-balanced.afdo}"
 
 # Propeller should be applied, after the kernel is optimized with AutoFDO
