@@ -90,9 +90,54 @@ This is not intended to be a kernel for everyone.
 
 - Built using my custom **LLVM/Clang 24** toolchain. [Repository](https://github.com/hellsgod/clang)
 - **ThinLTO** enabled by default.
-- **AutoFDO (Automatic Feedback-Directed Optimization)** enabled by default, using a profile collected on my AMD Ryzen 9 9950X during Linux kernel and LLVM compilation, schbench and desktop usage workloads.
+- **AutoFDO (Automatic Feedback-Directed Optimization)** enabled by default, using workload-specific profiles generated with my [hC-AutoFDO](https://github.com/hellsgod/hC-autofdo) tool.
 - Rust support enabled.
 - Additional compiler and build configuration adjustments for my personal setup.
+
+## AutoFDO and Workload Profiling
+
+I use AutoFDO to guide compiler optimizations based on actual kernel activity rather than relying exclusively on static compiler heuristics.
+
+Since I regularly compile the Linux kernel and LLVM while continuing to use my desktop for other tasks, I wanted my profiles to reflect more than just compilation workloads. Responsiveness, everyday desktop usage, scheduler activity, and transitions between load and idle are equally important to me.
+
+For this purpose, I developed [hC-AutoFDO](https://github.com/hellsgod/hC-autofdo), a standalone tool that automates workload recording, profile conversion, recording quality analysis, and weighted profile merging.
+
+The profiles included in this repository are collected on my AMD Ryzen 9 9950X.
+
+### Available Profiles
+
+I provide two AutoFDO profiles with different workload weightings:
+
+| Workload | Development | Balanced |
+|---|---:|---:|
+| Linux kernel compilation | 46% | — |
+| LLVM compilation | 29% | — |
+| schbench | 10% | 30% |
+| Desktop workload | 15% | 70% |
+
+#### Development — `hC-development.afdo`
+
+This profile reflects my own usage pattern, where compiling large projects is a regular part of my everyday desktop use.
+
+It combines compilation workloads with scheduler activity and simulated desktop usage. The intention is to retain a focus on compilation-heavy workloads without neglecting interactive behavior.
+
+#### Balanced — `hC-balanced.afdo`
+
+This profile is intended for systems where compiling large projects is not a primary workload.
+
+It places greater emphasis on everyday desktop usage, multitasking, scheduler activity, and transitions between load and idle.
+
+Both profiles are generated from the same profiling session using different workload weightings. The Balanced profile excludes the compilation recordings entirely.
+
+### Profile Selection
+
+I deliberately distinguish between usage patterns rather than hardware classes. A laptop used for software development may benefit from a different profile than a powerful desktop primarily used for browsing, gaming, and everyday tasks.
+
+I do not consider either profile universally superior. They represent different workload priorities, and their actual benefits may vary depending on hardware, kernel configuration, and individual usage.
+
+If neither profile reflects your usage particularly well, you are welcome to use hC-AutoFDO to generate your own profile.
+
+For more information about the profiling process, available presets, workload design, and configuration options, see the [hC-AutoFDO repository](https://github.com/hellsgod/hC-autofdo).
 
 ### Additional Patches
 
@@ -142,7 +187,56 @@ Then adjust the following paths to match your installation:
 
 The custom libclang path is used for Rust-related build components.
 
-### 3. Build and Install
+### 3. AutoFDO Configuration
+
+AutoFDO is enabled by default, using the Development profile generated on my AMD Ryzen 9 9950X.
+
+```bash
+: "${_autofdo:=yes}"
+: "${_autofdo_profile_name:=hC-development.afdo}"
+```
+
+Both the Development and Balanced profiles are included in the repository.
+
+To use the Balanced profile instead, change the profile name in the PKGBUILD:
+
+```bash
+: "${_autofdo_profile_name:=hC-balanced.afdo}"
+```
+
+After changing the profile, update the source checksums before building the kernel:
+
+```bash
+updpkgsums
+```
+
+I use the Development profile on my own system because it reflects my compilation-heavy desktop usage. If compiling large projects is not a regular part of your workload, the Balanced profile may be a more appropriate starting point.
+
+#### Using a Custom Profile
+
+You can also generate your own workload-specific profile using [hC-AutoFDO](https://github.com/hellsgod/hC-autofdo).
+
+Place the generated profile in the same directory as the PKGBUILD and adjust the profile name accordingly:
+
+```bash
+: "${_autofdo_profile_name:=custom.afdo}"
+```
+
+**Important:** Whenever you switch profiles or replace an existing profile with a newly generated one, run `updpkgsums` before building the kernel. Otherwise, the source integrity check will fail.
+
+The `updpkgsums` command is provided by the `pacman-contrib` package.
+
+#### Disabling AutoFDO
+
+If you prefer to build the kernel without AutoFDO, set:
+
+```bash
+: "${_autofdo:=no}"
+```
+
+The supplied profiles are generated on my own hardware and reflect specific workload patterns. I do not guarantee performance improvements on other hardware configurations or workloads.
+
+### 4. Build and Install
 
 After reviewing the configuration, build and install the kernel using:
 
