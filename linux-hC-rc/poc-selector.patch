@@ -1,4 +1,4 @@
-From 1ac6036f1c1e4d28def2d2f7b0570b9afbe0ba08 Mon Sep 17 00:00:00 2001
+From cdb6cc55af4f7674e3328ce90f9923cbaf915732 Mon Sep 17 00:00:00 2001
 From: Masahito S <firelzrd@gmail.com>
 Date: Fri, 6 Nov 2026 08:19:43 +0900
 Subject: [PATCH] 7.4-rc1-poc-selector-v3.0.1
@@ -3066,19 +3066,19 @@ index 804c70317637d..f94af488a43ce 100644
  {
  	set_task_rq(p, cpu);
 diff --git a/kernel/sched/topology.c b/kernel/sched/topology.c
-index 2e355a658dfc6..2f38b27d3177a 100644
+index 2e355a658dfc6..4b83893723e2e 100644
 --- a/kernel/sched/topology.c
 +++ b/kernel/sched/topology.c
-@@ -3187,6 +3187,9 @@ build_sched_domains(const struct cpumask *cpu_map, struct sched_domain_attr *att
- 			sd = sd->parent;
- 
- 		if (sd->flags & SD_SHARE_LLC) {
+@@ -3194,6 +3194,9 @@ build_sched_domains(const struct cpumask *cpu_map, struct sched_domain_attr *att
+ 			 */
+ 			if (!sd->shared)
+ 				init_sched_domain_shared(&d, sd, SD_SHARE_LLC);
 +#ifdef CONFIG_SCHED_POC_SELECTOR
 +		poc_sd_shared_init(sd, cpumask_first(sched_domain_span(sd)));
 +#endif
+ 
  			/*
- 			 * The asym path above may have claimed a shared object
- 			 * on this very domain; claiming it again overwrites
+ 			 * In presence of higher domains, adjust the
 -- 
 2.56.1
 
