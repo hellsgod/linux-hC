@@ -64,7 +64,7 @@ index df22113db9cd7..3b0ed46dfc233 100644
  	/* With PTI, we unconditionally serialize before running user code. */
  	if (cpu_feature_enabled(X86_FEATURE_PTI))
 diff --git a/arch/x86/kernel/cpu/amd.c b/arch/x86/kernel/cpu/amd.c
-index 9edc08b867ca0..6749a2851b1ee 100644
+index 0ad06dcc0735a..e45d18a92cc8a 100644
 --- a/arch/x86/kernel/cpu/amd.c
 +++ b/arch/x86/kernel/cpu/amd.c
 @@ -1034,6 +1034,7 @@ static void init_amd_zen4(struct cpuinfo_x86 *c)
@@ -228,10 +228,10 @@ index d7d9fcc666ab5..81b2580ba1155 100644
  			 const struct cred *cred)
  {
 diff --git a/include/linux/perf_event.h b/include/linux/perf_event.h
-index 2d5e7687875b0..b422c06a75237 100644
+index 8a985486ab122..48415655cdeba 100644
 --- a/include/linux/perf_event.h
 +++ b/include/linux/perf_event.h
-@@ -1616,7 +1616,7 @@ static inline void perf_event_task_migrate(struct task_struct *task)
+@@ -1638,7 +1638,7 @@ static inline void perf_event_task_migrate(struct task_struct *task)
  		task->sched_migrated = 1;
  }
  
@@ -383,10 +383,10 @@ index 82825e7754993..ce83fc74387d1 100644
  	if (vtime_accounting_enabled_this_cpu())
  		vtime_task_switch_generic(prev);
 diff --git a/kernel/sched/core.c b/kernel/sched/core.c
-index 4a051764e7119..9eabecf949290 100644
+index 645111c09d7ea..e8d5f9bc5da93 100644
 --- a/kernel/sched/core.c
 +++ b/kernel/sched/core.c
-@@ -5101,7 +5101,7 @@ static inline void prepare_task(struct task_struct *next)
+@@ -5102,7 +5102,7 @@ static inline void prepare_task(struct task_struct *next)
  	WRITE_ONCE(next->on_cpu, 1);
  }
  
@@ -395,7 +395,7 @@ index 4a051764e7119..9eabecf949290 100644
  {
  	/*
  	 * This must be the very last reference to @prev from this CPU. After
-@@ -5145,7 +5145,7 @@ static void zap_balance_callbacks(struct rq *rq)
+@@ -5146,7 +5146,7 @@ static void zap_balance_callbacks(struct rq *rq)
  	rq->balance_callback = found ? &balance_push_callback : NULL;
  }
  
@@ -404,7 +404,7 @@ index 4a051764e7119..9eabecf949290 100644
  {
  	void (*func)(struct rq *rq);
  	struct balance_callback *next;
-@@ -5180,7 +5180,7 @@ struct balance_callback balance_push_callback = {
+@@ -5181,7 +5181,7 @@ struct balance_callback balance_push_callback = {
  	.func = balance_push,
  };
  
@@ -413,7 +413,7 @@ index 4a051764e7119..9eabecf949290 100644
  __splice_balance_callbacks(struct rq *rq, bool split)
  {
  	struct balance_callback *head = rq->balance_callback;
-@@ -5254,7 +5254,7 @@ prepare_lock_switch(struct rq *rq, struct task_struct *next, struct rq_flags *rf
+@@ -5255,7 +5255,7 @@ prepare_lock_switch(struct rq *rq, struct task_struct *next, struct rq_flags *rf
  	__acquire(__rq_lockp(this_rq()));
  }
  
@@ -422,7 +422,7 @@ index 4a051764e7119..9eabecf949290 100644
  	__releases(__rq_lockp(rq))
  {
  	/*
-@@ -5288,7 +5288,7 @@ static inline void kmap_local_sched_out(void)
+@@ -5289,7 +5289,7 @@ static inline void kmap_local_sched_out(void)
  #endif
  }
  
@@ -431,7 +431,7 @@ index 4a051764e7119..9eabecf949290 100644
  {
  #ifdef CONFIG_KMAP_LOCAL
  	if (unlikely(current->kmap_ctrl.idx))
-@@ -5342,7 +5342,7 @@ prepare_task_switch(struct rq *rq, struct task_struct *prev,
+@@ -5343,7 +5343,7 @@ prepare_task_switch(struct rq *rq, struct task_struct *prev,
   * past. 'prev == current' is still correct but we need to recalculate this_rq
   * because prev may have moved to another CPU.
   */
@@ -441,10 +441,10 @@ index 4a051764e7119..9eabecf949290 100644
  {
  	struct rq *rq = this_rq();
 diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
-index 327d5f8f45966..b846866d26517 100644
+index d1ea0e53f1657..f104a8d64cb2b 100644
 --- a/kernel/sched/fair.c
 +++ b/kernel/sched/fair.c
-@@ -13826,12 +13826,15 @@ static int sched_balance_rq(int this_cpu, struct rq *this_rq,
+@@ -13833,12 +13833,15 @@ static int sched_balance_rq(int this_cpu, struct rq *this_rq,
  		 * still unbalanced. ld_moved simply stays zero, so it is
  		 * correctly treated as an imbalance.
  		 */
@@ -463,7 +463,7 @@ index 327d5f8f45966..b846866d26517 100644
  		 * cur_ld_moved - load moved in current iteration
  		 * ld_moved     - cumulative load moved across iterations
 diff --git a/kernel/sched/sched.h b/kernel/sched/sched.h
-index 8d805aa7c85dc..ae1c8b131f00e 100644
+index b345f62263b3e..bde3df8e7201c 100644
 --- a/kernel/sched/sched.h
 +++ b/kernel/sched/sched.h
 @@ -1483,12 +1483,12 @@ static inline struct cpumask *sched_group_span(struct sched_group *sg);
@@ -499,7 +499,7 @@ index 8d805aa7c85dc..ae1c8b131f00e 100644
  	__returns_ctx_lock(rq_lockp(rq)) /* alias them */
  {
  	if (rq->core_enabled)
-@@ -1608,12 +1608,12 @@ static inline bool sched_core_disabled(void)
+@@ -1627,12 +1627,12 @@ static inline bool sched_core_disabled(void)
  	return true;
  }
  
@@ -514,7 +514,7 @@ index 8d805aa7c85dc..ae1c8b131f00e 100644
  	__returns_ctx_lock(rq_lockp(rq)) /* alias them */
  {
  	return &rq->__lock;
-@@ -1673,33 +1673,33 @@ extern void raw_spin_rq_lock_nested(struct rq *rq, int subclass)
+@@ -1692,33 +1692,33 @@ extern void raw_spin_rq_lock_nested(struct rq *rq, int subclass)
  extern bool raw_spin_rq_trylock(struct rq *rq)
  	__cond_acquires(true, __rq_lockp(rq));
  
@@ -553,7 +553,7 @@ index 8d805aa7c85dc..ae1c8b131f00e 100644
  	__acquires(__rq_lockp(rq))
  {
  	unsigned long flags;
-@@ -1710,7 +1710,7 @@ static inline unsigned long _raw_spin_rq_lock_irqsave(struct rq *rq)
+@@ -1729,7 +1729,7 @@ static inline unsigned long _raw_spin_rq_lock_irqsave(struct rq *rq)
  	return flags;
  }
  
@@ -562,144 +562,3 @@ index 8d805aa7c85dc..ae1c8b131f00e 100644
  	__releases(__rq_lockp(rq))
  {
  	raw_spin_rq_unlock(rq);
-diff --git a/mm/slub.c b/mm/slub.c
-index 6bb75db087a2d..41a66fc15edf8 100644
---- a/mm/slub.c
-+++ b/mm/slub.c
-@@ -422,6 +422,7 @@ struct node_barn {
- 	spinlock_t lock;
- 	struct list_head sheaves_full;
- 	struct list_head sheaves_empty;
-+	struct slab_sheaf *sheaf_partial;
- 	unsigned int nr_full;
- 	unsigned int nr_empty;
- };
-@@ -3298,6 +3299,7 @@ static void barn_init(struct node_barn *barn)
- 	spin_lock_init(&barn->lock);
- 	INIT_LIST_HEAD(&barn->sheaves_full);
- 	INIT_LIST_HEAD(&barn->sheaves_empty);
-+	barn->sheaf_partial = NULL;
- 	barn->nr_full = 0;
- 	barn->nr_empty = 0;
- }
-@@ -3315,6 +3317,10 @@ static void barn_shrink(struct kmem_cache *s, struct node_barn *barn)
- 	barn->nr_full = 0;
- 	list_splice_init(&barn->sheaves_empty, &empty_list);
- 	barn->nr_empty = 0;
-+	if (barn->sheaf_partial) {
-+		list_add(&barn->sheaf_partial->barn_list, &full_list);
-+		barn->sheaf_partial = NULL;
-+	}
- 
- 	spin_unlock_irqrestore(&barn->lock, flags);
- 
-@@ -5073,12 +5079,87 @@ void *kmem_cache_alloc_node_noprof(struct kmem_cache *s, gfp_t gfpflags, int nod
- }
- EXPORT_SYMBOL(kmem_cache_alloc_node_noprof);
- 
-+/*
-+ * Refill @sheaf from the barn: from its partial sheaf first, then from its full
-+ * sheaves. A sheaf that objects were copied from stays in the barn as the
-+ * partial sheaf if it still holds objects, or goes on the empty list if it is
-+ * empty.
-+ *
-+ * Returns true if the sheaf is now full, at s->sheaf_capacity.
-+ * Returns false if the sheaf is still not full.
-+ */
-+static bool refill_sheaf_from_barn(struct kmem_cache *s,
-+				   struct slab_sheaf *sheaf)
-+{
-+	struct node_barn *barn = get_barn(s);
-+	struct slab_sheaf *src;
-+	unsigned int to_move;
-+	unsigned long flags;
-+
-+	if (!barn)
-+		return false;
-+
-+	if (!data_race(barn->nr_full) && !data_race(barn->sheaf_partial))
-+		return false;
-+
-+	spin_lock_irqsave(&barn->lock, flags);
-+
-+	/*
-+	 * The partial sheaf can hold fewer objects than @sheaf needs to
-+	 * reach capacity, and a sheaf on the full list is not necessarily
-+	 * full (see the comment in rcu_free_sheaf()), so keep taking from
-+	 * the barn until @sheaf is full or nothing is left.
-+	 */
-+	while (sheaf->size < s->sheaf_capacity) {
-+		src = barn->sheaf_partial;
-+		barn->sheaf_partial = NULL;
-+		if (!src) {
-+			if (!barn->nr_full)
-+				break;
-+			src = list_first_entry(&barn->sheaves_full,
-+					       struct slab_sheaf, barn_list);
-+			list_del(&src->barn_list);
-+			barn->nr_full--;
-+		}
-+
-+		to_move = min(s->sheaf_capacity - sheaf->size, src->size);
-+		src->size -= to_move;
-+		memcpy(&sheaf->objects[sheaf->size], &src->objects[src->size],
-+		       to_move * sizeof(void *));
-+		sheaf->size += to_move;
-+
-+		if (src->size) {
-+			barn->sheaf_partial = src;
-+		} else {
-+			/*
-+			 * No empty-limit check: the sheaf put on the empty list
-+			 * was already in the barn, so the barn holds no more
-+			 * sheaves than before. barn_replace_empty_sheaf() skips
-+			 * the check for the same reason.
-+			 */
-+			list_add(&src->barn_list, &barn->sheaves_empty);
-+			barn->nr_empty++;
-+		}
-+	}
-+
-+	spin_unlock_irqrestore(&barn->lock, flags);
-+
-+	if (sheaf->size < s->sheaf_capacity)
-+		return false;
-+
-+	stat(s, BARN_GET);
-+	return true;
-+}
-+
- static int __prefill_sheaf_pfmemalloc(struct kmem_cache *s,
- 				      struct slab_sheaf *sheaf, gfp_t gfp)
- {
- 	gfp_t gfp_nomemalloc;
- 	int ret;
- 
-+	if (refill_sheaf_from_barn(s, sheaf))
-+		return 0;
-+
- 	gfp_nomemalloc = gfp | __GFP_NOMEMALLOC;
- 	if (gfp_pfmemalloc_allowed(gfp))
- 		gfp_nomemalloc |= __GFP_NOWARN;
-diff --git a/scripts/Makefile.autofdo b/scripts/Makefile.autofdo
-index 57a3aba6ffc23..f5312711883f1 100644
---- a/scripts/Makefile.autofdo
-+++ b/scripts/Makefile.autofdo
-@@ -13,13 +13,16 @@ endif
- ifdef CLANG_AUTOFDO_PROFILE
-   CFLAGS_AUTOFDO_CLANG += -fprofile-sample-use=$(CLANG_AUTOFDO_PROFILE) -ffunction-sections
-   CFLAGS_AUTOFDO_CLANG += -fsplit-machine-functions
--  RUSTFLAGS_AUTOFDO_CLANG += -Zprofile-sample-use=$(CLANG_AUTOFDO_PROFILE) -Zfunction-sections=y
-+  CFLAGS_AUTOFDO_CLANG += $(if $(call clang-min-version,210000),-fno-sample-profile-use-profi)
-+  RUSTFLAGS_AUTOFDO_CLANG += $(if $(call rustc-min-version,110000),-Cprofile-sample-use,-Zprofile-sample-use)=$(CLANG_AUTOFDO_PROFILE) -Zfunction-sections=y
-   RUSTFLAGS_AUTOFDO_CLANG += -Cllvm-args=-split-machine-functions
-+  RUSTFLAGS_AUTOFDO_CLANG += -Cllvm-args=-sample-profile-use-profi=false
- endif
- 
- ifdef CONFIG_LTO_CLANG_THIN
-   ifdef CLANG_AUTOFDO_PROFILE
-     KBUILD_LDFLAGS += --lto-sample-profile=$(CLANG_AUTOFDO_PROFILE)
-+    KBUILD_LDFLAGS += --mllvm=-sample-profile-use-profi=false
-   endif
-   KBUILD_LDFLAGS += --mllvm=-enable-fs-discriminator=true --mllvm=-improved-fs-discriminator=true -plugin-opt=thinlto
-   KBUILD_LDFLAGS += $(call ld-option,-plugin-opt=-function-splitting=all,-plugin-opt=-split-machine-functions)
