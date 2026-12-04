@@ -87,6 +87,35 @@ index 0ad06dcc0735a..e45d18a92cc8a 100644
  
  static void init_amd(struct cpuinfo_x86 *c)
  {
+diff --git a/block/elevator.c b/block/elevator.c
+index 66edf1a5768a8..89c3cd8372b9e 100644
+--- a/block/elevator.c
++++ b/block/elevator.c
+@@ -654,10 +654,24 @@ static int elevator_change(struct request_queue *q, struct elv_change_ctx *ctx)
+ {
+ 	unsigned int memflags;
+ 	struct blk_mq_tag_set *set = q->tag_set;
++	bool unchanged;
+ 	int ret = 0;
+ 
+ 	lockdep_assert_held(&set->update_nr_hwq_lock);
+ 
++	/*
++	 * Skip freezing the queue if nothing would change. This can race with
++	 * another elevator change, which at worst leads to a redundant switch.
++	 */
++	mutex_lock(&q->elevator_lock);
++	if (q->elevator)
++		unchanged = elevator_match(q->elevator->type, ctx->name);
++	else
++		unchanged = !strncmp(ctx->name, "none", 4);
++	mutex_unlock(&q->elevator_lock);
++	if (unchanged)
++		return 0;
++
+ 	if (strncmp(ctx->name, "none", 4)) {
+ 		ret = blk_mq_alloc_sched_res(q, ctx->type, &ctx->res,
+ 				set->nr_hw_queues);
 diff --git a/drivers/gpu/drm/gud/gud_connector.c b/drivers/gpu/drm/gud/gud_connector.c
 index 8141c3a1e30ad..5c0065c876a77 100644
 --- a/drivers/gpu/drm/gud/gud_connector.c
@@ -562,3 +591,57 @@ index b345f62263b3e..bde3df8e7201c 100644
  	__releases(__rq_lockp(rq))
  {
  	raw_spin_rq_unlock(rq);
+diff --git a/kernel/sched/syscalls.c b/kernel/sched/syscalls.c
+index 51c35a9158e51..1727694c84857 100644
+--- a/kernel/sched/syscalls.c
++++ b/kernel/sched/syscalls.c
+@@ -490,6 +490,38 @@ static int user_check_sched_setscheduler(struct task_struct *p,
+ 	return 0;
+ }
+ 
++static bool fair_params_changed(struct task_struct *p,
++				const struct sched_attr *attr)
++{
++	if (attr->sched_nice != task_nice(p))
++		return true;
++
++	/* Keep the full update path for PI-boosted and sched_ext tasks. */
++	if (p->sched_class != &fair_sched_class)
++		return true;
++
++	if (!!attr->sched_runtime != !!p->se.custom_slice)
++		return true;
++
++	if (attr->sched_runtime && attr->sched_runtime != p->se.slice)
++		return true;
++
++	if (!attr->sched_runtime &&
++	    p->se.slice != READ_ONCE(sysctl_sched_base_slice))
++		return true;
++
++#ifdef CONFIG_UCLAMP_TASK
++	/* Equal fair parameters do not rule out an implicit clamp reset. */
++	if ((!p->uclamp_req[UCLAMP_MIN].user_defined &&
++	     p->uclamp_req[UCLAMP_MIN].value != uclamp_none(UCLAMP_MIN)) ||
++	    (!p->uclamp_req[UCLAMP_MAX].user_defined &&
++	     p->uclamp_req[UCLAMP_MAX].value != uclamp_none(UCLAMP_MAX)))
++		return true;
++#endif
++
++	return false;
++}
++
+ int __sched_setscheduler(struct task_struct *p,
+ 			 const struct sched_attr *attr,
+ 			 bool user, bool pi)
+@@ -588,9 +620,7 @@ int __sched_setscheduler(struct task_struct *p,
+ 	 * but store a possible modification of reset_on_fork.
+ 	 */
+ 	if (unlikely(policy == p->policy)) {
+-		if (fair_policy(policy) &&
+-		    (attr->sched_nice != task_nice(p) ||
+-		     (attr->sched_runtime != p->se.slice)))
++		if (fair_policy(policy) && fair_params_changed(p, attr))
+ 			goto change;
+ 		if (rt_policy(policy) && attr->sched_priority != p->rt_priority)
+ 			goto change;
