@@ -1,0 +1,10 @@
+linux-hC/config.conf
+linux-hC-rc/config.conf
+__pycache__/
+
+*/build-options.json
+
+*/vmlinux.unstripped
+*/.vmlinux.unstripped.*
+
+*/.PKGBUILD.tui.*
