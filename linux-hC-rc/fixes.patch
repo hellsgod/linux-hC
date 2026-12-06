@@ -87,6 +87,35 @@ index 365bcbf56c768..8abc0d00dc88a 100644
  
  static void init_amd(struct cpuinfo_x86 *c)
  {
+diff --git a/block/elevator.c b/block/elevator.c
+index 66edf1a5768a8..89c3cd8372b9e 100644
+--- a/block/elevator.c
++++ b/block/elevator.c
+@@ -654,10 +654,24 @@ static int elevator_change(struct request_queue *q, struct elv_change_ctx *ctx)
+ {
+ 	unsigned int memflags;
+ 	struct blk_mq_tag_set *set = q->tag_set;
++	bool unchanged;
+ 	int ret = 0;
+ 
+ 	lockdep_assert_held(&set->update_nr_hwq_lock);
+ 
++	/*
++	 * Skip freezing the queue if nothing would change. This can race with
++	 * another elevator change, which at worst leads to a redundant switch.
++	 */
++	mutex_lock(&q->elevator_lock);
++	if (q->elevator)
++		unchanged = elevator_match(q->elevator->type, ctx->name);
++	else
++		unchanged = !strncmp(ctx->name, "none", 4);
++	mutex_unlock(&q->elevator_lock);
++	if (unchanged)
++		return 0;
++
+ 	if (strncmp(ctx->name, "none", 4)) {
+ 		ret = blk_mq_alloc_sched_res(q, ctx->type, &ctx->res,
+ 				set->nr_hw_queues);
 diff --git a/drivers/gpu/drm/gud/gud_connector.c b/drivers/gpu/drm/gud/gud_connector.c
 index 9d689c6ee3249..d65615adfffff 100644
 --- a/drivers/gpu/drm/gud/gud_connector.c
@@ -119,10 +148,10 @@ index c76d092a30191..6aaa3e37c4067 100644
  					    unsigned long config)
  {
 diff --git a/include/linux/perf_event.h b/include/linux/perf_event.h
-index e1e11500df097..e5f45eaac229b 100644
+index b52348eca6ef1..881e09c9391dd 100644
 --- a/include/linux/perf_event.h
 +++ b/include/linux/perf_event.h
-@@ -1638,7 +1638,7 @@ static inline void perf_event_task_migrate(struct task_struct *task)
+@@ -1639,7 +1639,7 @@ static inline void perf_event_task_migrate(struct task_struct *task)
  		task->sched_migrated = 1;
  }
  
@@ -274,10 +303,10 @@ index 82825e7754993..ce83fc74387d1 100644
  	if (vtime_accounting_enabled_this_cpu())
  		vtime_task_switch_generic(prev);
 diff --git a/kernel/sched/core.c b/kernel/sched/core.c
-index 515b9d0353ce9..4e73f33d5fc7d 100644
+index 8f5e15af3c4e1..1465f86411645 100644
 --- a/kernel/sched/core.c
 +++ b/kernel/sched/core.c
-@@ -5148,7 +5148,7 @@ static inline void prepare_task(struct task_struct *next)
+@@ -5179,7 +5179,7 @@ static inline void prepare_task(struct task_struct *next)
  	WRITE_ONCE(next->on_cpu, 1);
  }
  
@@ -286,7 +315,7 @@ index 515b9d0353ce9..4e73f33d5fc7d 100644
  {
  	/*
  	 * This must be the very last reference to @prev from this CPU. After
-@@ -5192,7 +5192,7 @@ static void zap_balance_callbacks(struct rq *rq)
+@@ -5223,7 +5223,7 @@ static void zap_balance_callbacks(struct rq *rq)
  	rq->balance_callback = found ? &balance_push_callback : NULL;
  }
  
@@ -295,7 +324,7 @@ index 515b9d0353ce9..4e73f33d5fc7d 100644
  {
  	void (*func)(struct rq *rq);
  	struct balance_callback *next;
-@@ -5227,7 +5227,7 @@ struct balance_callback balance_push_callback = {
+@@ -5258,7 +5258,7 @@ struct balance_callback balance_push_callback = {
  	.func = balance_push,
  };
  
@@ -304,7 +333,7 @@ index 515b9d0353ce9..4e73f33d5fc7d 100644
  __splice_balance_callbacks(struct rq *rq, bool split)
  {
  	struct balance_callback *head = rq->balance_callback;
-@@ -5301,7 +5301,7 @@ prepare_lock_switch(struct rq *rq, struct task_struct *next, struct rq_flags *rf
+@@ -5332,7 +5332,7 @@ prepare_lock_switch(struct rq *rq, struct task_struct *next, struct rq_flags *rf
  	__acquire(__rq_lockp(this_rq()));
  }
  
@@ -313,7 +342,7 @@ index 515b9d0353ce9..4e73f33d5fc7d 100644
  	__releases(__rq_lockp(rq))
  {
  	/*
-@@ -5335,7 +5335,7 @@ static inline void kmap_local_sched_out(void)
+@@ -5366,7 +5366,7 @@ static inline void kmap_local_sched_out(void)
  #endif
  }
  
@@ -322,7 +351,7 @@ index 515b9d0353ce9..4e73f33d5fc7d 100644
  {
  #ifdef CONFIG_KMAP_LOCAL
  	if (unlikely(current->kmap_ctrl.idx))
-@@ -5389,7 +5389,7 @@ prepare_task_switch(struct rq *rq, struct task_struct *prev,
+@@ -5420,7 +5420,7 @@ prepare_task_switch(struct rq *rq, struct task_struct *prev,
   * past. 'prev == current' is still correct but we need to recalculate this_rq
   * because prev may have moved to another CPU.
   */
@@ -332,7 +361,7 @@ index 515b9d0353ce9..4e73f33d5fc7d 100644
  {
  	struct rq *rq = this_rq();
 diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
-index da0d9e19c4577..f0219bf1b336b 100644
+index 8a55571b9719d..fd812666a597e 100644
 --- a/kernel/sched/fair.c
 +++ b/kernel/sched/fair.c
 @@ -13814,12 +13814,15 @@ static int sched_balance_rq(int this_cpu, struct rq *this_rq,
@@ -354,7 +383,7 @@ index da0d9e19c4577..f0219bf1b336b 100644
  		 * cur_ld_moved - load moved in current iteration
  		 * ld_moved     - cumulative load moved across iterations
 diff --git a/kernel/sched/sched.h b/kernel/sched/sched.h
-index a4e6696e3a516..16911b548ac6b 100644
+index 804c70317637d..2810ea9176bad 100644
 --- a/kernel/sched/sched.h
 +++ b/kernel/sched/sched.h
 @@ -1511,12 +1511,12 @@ static inline struct cpumask *sched_group_span(struct sched_group *sg);
@@ -372,7 +401,7 @@ index a4e6696e3a516..16911b548ac6b 100644
  {
  	return !static_branch_unlikely(&__sched_core_enabled);
  }
-@@ -1525,7 +1525,7 @@ static inline bool sched_core_disabled(void)
+@@ -1535,7 +1535,7 @@ static inline bool forced_idle_rq(struct rq *rq)
   * Be careful with this function; not for general use. The return value isn't
   * stable unless you actually hold a relevant rq->__lock.
   */
@@ -381,7 +410,7 @@ index a4e6696e3a516..16911b548ac6b 100644
  {
  	if (sched_core_enabled(rq))
  		return &rq->core->__lock;
-@@ -1533,7 +1533,7 @@ static inline raw_spinlock_t *rq_lockp(struct rq *rq)
+@@ -1543,7 +1543,7 @@ static inline raw_spinlock_t *rq_lockp(struct rq *rq)
  	return &rq->__lock;
  }
  
@@ -390,8 +419,8 @@ index a4e6696e3a516..16911b548ac6b 100644
  	__returns_ctx_lock(rq_lockp(rq)) /* alias them */
  {
  	if (rq->core_enabled)
-@@ -1655,12 +1655,12 @@ static inline bool sched_core_disabled(void)
- 	return true;
+@@ -1670,12 +1670,12 @@ static inline bool forced_idle_rq(struct rq *rq)
+ 	return false;
  }
  
 -static inline raw_spinlock_t *rq_lockp(struct rq *rq)
@@ -405,7 +434,7 @@ index a4e6696e3a516..16911b548ac6b 100644
  	__returns_ctx_lock(rq_lockp(rq)) /* alias them */
  {
  	return &rq->__lock;
-@@ -1720,33 +1720,33 @@ extern void raw_spin_rq_lock_nested(struct rq *rq, int subclass)
+@@ -1735,33 +1735,33 @@ extern void raw_spin_rq_lock_nested(struct rq *rq, int subclass)
  extern bool raw_spin_rq_trylock(struct rq *rq)
  	__cond_acquires(true, __rq_lockp(rq));
  
@@ -444,7 +473,7 @@ index a4e6696e3a516..16911b548ac6b 100644
  	__acquires(__rq_lockp(rq))
  {
  	unsigned long flags;
-@@ -1757,7 +1757,7 @@ static inline unsigned long _raw_spin_rq_lock_irqsave(struct rq *rq)
+@@ -1772,7 +1772,7 @@ static inline unsigned long _raw_spin_rq_lock_irqsave(struct rq *rq)
  	return flags;
  }
  
@@ -453,3 +482,208 @@ index a4e6696e3a516..16911b548ac6b 100644
  	__releases(__rq_lockp(rq))
  {
  	raw_spin_rq_unlock(rq);
+diff --git a/kernel/sched/syscalls.c b/kernel/sched/syscalls.c
+index 0ec401af80d12..c92dd27ce3203 100644
+--- a/kernel/sched/syscalls.c
++++ b/kernel/sched/syscalls.c
+@@ -490,6 +490,38 @@ static int user_check_sched_setscheduler(struct task_struct *p,
+ 	return 0;
+ }
+ 
++static bool fair_params_changed(struct task_struct *p,
++				const struct sched_attr *attr)
++{
++	if (attr->sched_nice != task_nice(p))
++		return true;
++
++	/* Keep the full update path for PI-boosted and sched_ext tasks. */
++	if (p->sched_class != &fair_sched_class)
++		return true;
++
++	if (!!attr->sched_runtime != !!p->se.custom_slice)
++		return true;
++
++	if (attr->sched_runtime && attr->sched_runtime != p->se.slice)
++		return true;
++
++	if (!attr->sched_runtime &&
++	    p->se.slice != READ_ONCE(sysctl_sched_base_slice))
++		return true;
++
++#ifdef CONFIG_UCLAMP_TASK
++	/* Equal fair parameters do not rule out an implicit clamp reset. */
++	if ((!p->uclamp_req[UCLAMP_MIN].user_defined &&
++	     p->uclamp_req[UCLAMP_MIN].value != uclamp_none(UCLAMP_MIN)) ||
++	    (!p->uclamp_req[UCLAMP_MAX].user_defined &&
++	     p->uclamp_req[UCLAMP_MAX].value != uclamp_none(UCLAMP_MAX)))
++		return true;
++#endif
++
++	return false;
++}
++
+ int __sched_setscheduler(struct task_struct *p,
+ 			 const struct sched_attr *attr,
+ 			 bool user, bool pi)
+@@ -588,9 +620,7 @@ int __sched_setscheduler(struct task_struct *p,
+ 	 * but store a possible modification of reset_on_fork.
+ 	 */
+ 	if (unlikely(policy == p->policy)) {
+-		if (fair_policy(policy) &&
+-		    (attr->sched_nice != task_nice(p) ||
+-		     (attr->sched_runtime != p->se.slice)))
++		if (fair_policy(policy) && fair_params_changed(p, attr))
+ 			goto change;
+ 		if (rt_policy(policy) && attr->sched_priority != p->rt_priority)
+ 			goto change;
+diff --git a/kernel/trace/ftrace.c b/kernel/trace/ftrace.c
+index 5b161959e7019..f0682d21c81af 100644
+--- a/kernel/trace/ftrace.c
++++ b/kernel/trace/ftrace.c
+@@ -26,6 +26,7 @@
+ #include <linux/uaccess.h>
+ #include <linux/bsearch.h>
+ #include <linux/module.h>
++#include <linux/module_symbol.h>
+ #include <linux/ftrace.h>
+ #include <linux/sysctl.h>
+ #include <linux/slab.h>
+@@ -8042,8 +8043,129 @@ void ftrace_release_mod(struct module *mod)
+ 	}
+ }
+ 
++#ifdef FTRACE_MCOUNT_MAX_OFFSET
++/*
++ * ftrace_module_enable() validates every record with test_for_valid_rec(),
++ * which walks the whole symbol table of a module for each address in it, so a
++ * large module loads in quadratic time.  Search a sorted copy of the symbol
++ * addresses instead, the way get_symbol_pos() searches the kallsyms table.
++ * The array is an accelerator only; records it cannot resolve are tested the
++ * old way, so the verdict does not change.
++ */
++struct ftrace_mod_syms {
++	unsigned int	nr;
++	unsigned long	addr[];	/* sorted, @nr entries */
++};
++
++static int ftrace_mod_syms_cmp(const void *a, const void *b)
++{
++	unsigned long va = *(const unsigned long *)a;
++	unsigned long vb = *(const unsigned long *)b;
++
++	return (va > vb) - (va < vb);
++}
++
++static struct ftrace_mod_syms *ftrace_mod_syms_alloc(struct module *mod)
++{
++	struct mod_kallsyms *kallsyms;
++	struct ftrace_mod_syms *syms;
++	unsigned int i, nr = 0;
++
++	/*
++	 * mod->kallsyms stays valid until do_init_module() replaces it later
++	 * in this thread, so no RCU read-side section is needed.
++	 */
++	kallsyms = rcu_dereference_raw(mod->kallsyms);
++
++	if (!kallsyms || kallsyms->num_symtab < 2)
++		return NULL;
++
++	syms = kvmalloc(struct_size(syms, addr, kallsyms->num_symtab),
++			GFP_KERNEL);
++	if (!syms)
++		return NULL;
++
++	/* The symbols find_kallsyms_symbol() would consider. */
++	for (i = 1; i < kallsyms->num_symtab; i++) {
++		const Elf_Sym *sym = &kallsyms->symtab[i];
++		const char *name = kallsyms->strtab + sym->st_name;
++
++		if (sym->st_shndx == SHN_UNDEF || !*name ||
++		    is_ignored_kernel_symbol(name))
++			continue;
++
++		syms->addr[nr++] = kallsyms_symbol_value(sym);
++	}
++	syms->nr = nr;
++
++	if (nr > 1)
++		sort(syms->addr, nr, sizeof(syms->addr[0]), ftrace_mod_syms_cmp,
++		     NULL);
++
++	return syms;
++}
++
++/* The verdict test_for_valid_rec() would give, without walking the table. */
++static bool ftrace_mod_rec_is_valid(struct module *mod,
++				    const struct ftrace_mod_syms *syms,
++				    struct dyn_ftrace *rec)
++{
++	unsigned long base, best;
++	unsigned int lo, hi;
++
++	if (!syms)
++		return test_for_valid_rec(rec) != 0;
++
++	/* A record is in executable memory; anything else kallsyms answers. */
++	if (within_module_mem_type(rec->ip, mod, MOD_TEXT))
++		base = (unsigned long)mod->mem[MOD_TEXT].base;
++	else if (within_module_mem_type(rec->ip, mod, MOD_INIT_TEXT))
++		base = (unsigned long)mod->mem[MOD_INIT_TEXT].base;
++	else
++		return test_for_valid_rec(rec) != 0;
++
++	/* The closest address at or below @rec->ip, if there is one. */
++	best = 0;
++	for (lo = 0, hi = syms->nr; lo < hi; ) {
++		unsigned int mid = lo + (hi - lo) / 2;
++
++		if (syms->addr[mid] <= rec->ip)
++			lo = mid + 1;
++		else
++			hi = mid;
++	}
++	if (lo)
++		best = syms->addr[lo - 1];
++
++	/*
++	 * No symbol, or only ones below @base: let kallsyms_lookup() answer,
++	 * as it also looks in the BPF and ftrace trampoline tables.
++	 */
++	if (best < base)
++		return test_for_valid_rec(rec) != 0;
++
++	return rec->ip - best <= FTRACE_MCOUNT_MAX_OFFSET;
++}
++#else
++struct ftrace_mod_syms;
++
++static inline struct ftrace_mod_syms *ftrace_mod_syms_alloc(struct module *mod)
++{
++	return NULL;
++}
++
++static inline bool ftrace_mod_rec_is_valid(struct module *mod,
++					   const struct ftrace_mod_syms *syms,
++					   struct dyn_ftrace *rec)
++{
++	return test_for_valid_rec(rec) != 0;
++}
++#endif /* FTRACE_MCOUNT_MAX_OFFSET */
++
+ void ftrace_module_enable(struct module *mod)
+ {
++	struct ftrace_mod_syms *syms __free(kvfree) =
++		ftrace_disabled ? NULL : ftrace_mod_syms_alloc(mod);
+ 	struct dyn_ftrace *rec;
+ 	struct ftrace_page *pg;
+ 
+@@ -8082,7 +8204,7 @@ void ftrace_module_enable(struct module *mod)
+ 		cond_resched();
+ 
+ 		/* Weak functions should still be ignored */
+-		if (!test_for_valid_rec(rec)) {
++		if (!ftrace_mod_rec_is_valid(mod, syms, rec)) {
+ 			/* Clear all other flags. Should not be enabled anyway */
+ 			rec->flags = FTRACE_FL_DISABLED;
+ 			continue;

@@ -1,8 +1,8 @@
 diff --git a/Documentation/admin-guide/kernel-parameters.txt b/Documentation/admin-guide/kernel-parameters.txt
-index 68647ff4bdd24..278e9151526e8 100644
+index b92d84e33b551..6663ddb05bb6f 100644
 --- a/Documentation/admin-guide/kernel-parameters.txt
 +++ b/Documentation/admin-guide/kernel-parameters.txt
-@@ -2529,6 +2529,9 @@ Kernel parameters
+@@ -2525,6 +2525,9 @@ Kernel parameters
  			disable
  			  Do not enable intel_pstate as the default
  			  scaling driver for the supported processors
@@ -12,7 +12,7 @@ index 68647ff4bdd24..278e9151526e8 100644
                          active
                            Use intel_pstate driver to bypass the scaling
                            governors layer of cpufreq and provides it own
-@@ -5750,7 +5753,7 @@ Kernel parameters
+@@ -5717,7 +5720,7 @@ Kernel parameters
  			overwritten.
  
  	rcutree.kthread_prio= 	 [KNL,BOOT]
@@ -22,14 +22,13 @@ index 68647ff4bdd24..278e9151526e8 100644
  			the priority of the RCU boost threads (rcub/N)
  			and for the RCU grace-period kthreads (rcu_bh,
 diff --git a/arch/x86/Kconfig.cpu b/arch/x86/Kconfig.cpu
-index e4654388d794b..c61e0a4e3e60a 100644
+index 6e7a366f07984..298f4ad64b221 100644
 --- a/arch/x86/Kconfig.cpu
 +++ b/arch/x86/Kconfig.cpu
-@@ -204,6 +204,11 @@ config CC_HAS_MARCH_NATIVE
- 	# usage warnings that only appear wth '-march=native'.
- 	depends on CC_IS_GCC || CLANG_VERSION >= 190100
+@@ -214,6 +214,10 @@ config RUSTC_HAS_APXF
+ 	def_bool (RUSTC_VERSION >= 108800 && RUSTC_LLVM_MAJOR_VERSION >= 23) || \
+ 		 RUSTC_VERSION >= 109300
  
-+
 +choice
 +	prompt "x86_64 Compiler Build Optimization"
 +	default GENERIC_CPU
@@ -37,7 +36,7 @@ index e4654388d794b..c61e0a4e3e60a 100644
  config X86_NATIVE_CPU
  	bool "Build and optimize for local/native CPU"
  	depends on X86_64
-@@ -218,6 +223,47 @@ config X86_NATIVE_CPU
+@@ -229,6 +233,47 @@ config X86_NATIVE_CPU
  
  	  If unsure, say N.
  
@@ -86,12 +85,12 @@ index e4654388d794b..c61e0a4e3e60a 100644
  	bool "Generic x86 support"
  	depends on X86_32
 diff --git a/arch/x86/Makefile b/arch/x86/Makefile
-index 598f178102ee4..8deb63c473a2d 100644
+index 8af6b80cffdd8..ba6de643b20fd 100644
 --- a/arch/x86/Makefile
 +++ b/arch/x86/Makefile
-@@ -162,10 +162,22 @@ else
- ifdef CONFIG_X86_NATIVE_CPU
-         KBUILD_CFLAGS += -march=native
+@@ -167,10 +167,22 @@ ifdef CONFIG_X86_NATIVE_CPU
+ 
+         # generate_rust_target.rs handles Rust APX gating.
          KBUILD_RUSTFLAGS += -Ctarget-cpu=native
 -else
 +endif
@@ -172,7 +171,7 @@ index 2c56f8730f596..7035f5fc1c162 100644
  }
  
 diff --git a/arch/x86/kernel/itmt.c b/arch/x86/kernel/itmt.c
-index 243a769fdd97b..3d4bce75bbc43 100644
+index 85ebde361d6ae..abef3913c66c6 100644
 --- a/arch/x86/kernel/itmt.c
 +++ b/arch/x86/kernel/itmt.c
 @@ -26,6 +26,7 @@
@@ -183,7 +182,7 @@ index 243a769fdd97b..3d4bce75bbc43 100644
  
  /* Boolean to track if system has ITMT capabilities */
  static bool __read_mostly sched_itmt_capable;
-@@ -167,7 +168,12 @@ void sched_clear_itmt_support(void)
+@@ -163,7 +164,12 @@ void sched_clear_itmt_support(void)
  
  int arch_asym_cpu_priority(int cpu)
  {
@@ -197,7 +196,7 @@ index 243a769fdd97b..3d4bce75bbc43 100644
  }
  
  /**
-@@ -188,3 +194,24 @@ void sched_set_itmt_core_prio(int prio, int cpu)
+@@ -184,3 +190,24 @@ void sched_set_itmt_core_prio(int prio, int cpu)
  {
  	per_cpu(sched_core_priority, cpu) = prio;
  }
@@ -273,7 +272,7 @@ index 67792937242fa..f83fa2157bb1b 100644
  		value1 = clocksource_acpi_pm.read(&clocksource_acpi_pm);
  		for (i = 0; i < ACPI_PM_READ_CHECKS; i++) {
 diff --git a/drivers/cpufreq/intel_pstate.c b/drivers/cpufreq/intel_pstate.c
-index ceb340f7a110b..7f8356221bae6 100644
+index c78dcd681511c..3ac3e7fae5a6d 100644
 --- a/drivers/cpufreq/intel_pstate.c
 +++ b/drivers/cpufreq/intel_pstate.c
 @@ -382,6 +382,13 @@ static void intel_pstate_set_itmt_prio(int cpu)
@@ -290,7 +289,7 @@ index ceb340f7a110b..7f8356221bae6 100644
  
  	if (max_highest_perf <= min_highest_perf) {
  		if (cppc_perf.highest_perf > max_highest_perf)
-@@ -3934,6 +3941,8 @@ static int __init intel_pstate_setup(char *str)
+@@ -3958,6 +3965,8 @@ static int __init intel_pstate_setup(char *str)
  
  	if (!strcmp(str, "disable"))
  		no_load = 1;
@@ -299,60 +298,11 @@ index ceb340f7a110b..7f8356221bae6 100644
  	else if (!strcmp(str, "active"))
  		default_driver = &intel_pstate;
  	else if (!strcmp(str, "passive"))
-diff --git a/drivers/cpuidle/Kconfig b/drivers/cpuidle/Kconfig
-index 00e2562041fdb..b14d7b087eef5 100644
---- a/drivers/cpuidle/Kconfig
-+++ b/drivers/cpuidle/Kconfig
-@@ -5,7 +5,7 @@ config CPU_IDLE
- 	bool "CPU idle PM support"
- 	default y if ACPI || PPC_PSERIES
- 	select CPU_IDLE_GOV_LADDER if (!NO_HZ && !NO_HZ_IDLE)
--	select CPU_IDLE_GOV_MENU if (NO_HZ || NO_HZ_IDLE) && !CPU_IDLE_GOV_TEO
-+	select CPU_IDLE_GOV_TEO if (NO_HZ || NO_HZ_IDLE) && !CPU_IDLE_GOV_MENU
- 	help
- 	  CPU idle is a generic framework for supporting software-controlled
- 	  idle processor power management.  It includes modular cross-platform
-@@ -30,9 +30,6 @@ config CPU_IDLE_GOV_TEO
- 	  This governor implements a simplified idle state selection method
- 	  focused on timer events and does not do any interactivity boosting.
- 
--	  Some workloads benefit from using it and it generally should be safe
--	  to use.  Say Y here if you are not happy with the alternatives.
--
- config CPU_IDLE_GOV_HALTPOLL
- 	bool "Haltpoll governor (for virtualized systems)"
- 	depends on KVM_GUEST
-diff --git a/drivers/cpuidle/governors/menu.c b/drivers/cpuidle/governors/menu.c
-index 544a5d5930077..4d8e1246dc0fa 100644
---- a/drivers/cpuidle/governors/menu.c
-+++ b/drivers/cpuidle/governors/menu.c
-@@ -527,7 +527,7 @@ static int menu_enable_device(struct cpuidle_driver *drv,
- 
- static struct cpuidle_governor menu_governor = {
- 	.name =		"menu",
--	.rating =	20,
-+	.rating =	19,
- 	.enable =	menu_enable_device,
- 	.select =	menu_select,
- 	.reflect =	menu_reflect,
-diff --git a/drivers/cpuidle/governors/teo.c b/drivers/cpuidle/governors/teo.c
-index ac43b9b013b3f..ecb23f3c55297 100644
---- a/drivers/cpuidle/governors/teo.c
-+++ b/drivers/cpuidle/governors/teo.c
-@@ -563,7 +563,7 @@ static int teo_enable_device(struct cpuidle_driver *drv,
- 
- static struct cpuidle_governor teo_governor = {
- 	.name =		"teo",
--	.rating =	19,
-+	.rating =	20,
- 	.enable =	teo_enable_device,
- 	.select =	teo_select,
- 	.reflect =	teo_reflect,
 diff --git a/drivers/gpu/drm/amd/display/Kconfig b/drivers/gpu/drm/amd/display/Kconfig
-index 1727d25646cc5..986481dded013 100644
+index 617bc1932524a..55eaf3e0d0531 100644
 --- a/drivers/gpu/drm/amd/display/Kconfig
 +++ b/drivers/gpu/drm/amd/display/Kconfig
-@@ -68,4 +68,10 @@ config DRM_AMD_DC_KUNIT_TEST
+@@ -77,4 +77,10 @@ config DRM_AMD_DC_KUNIT_TEST
  	  For more information on KUnit and unit tests in general, please
  	  refer to the KUnit documentation in Documentation/dev-tools/kunit/.
  
@@ -364,10 +314,10 @@ index 1727d25646cc5..986481dded013 100644
 +
  endmenu
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-index ec483276d7538..d3be909018cdd 100644
+index 0c92f9c5d5825..fa0c3ed6a95e3 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-@@ -2258,7 +2258,7 @@ static int amdgpu_dm_mode_config_init(struct amdgpu_device *adev)
+@@ -2269,7 +2269,7 @@ static int amdgpu_dm_mode_config_init(struct amdgpu_device *adev)
  	if (r)
  		return r;
  
@@ -390,10 +340,10 @@ index d55dc06167a8b..a4d727ef06093 100644
   *
   * AMD driver supports pre-defined mathematical functions for transferring
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_crtc.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_crtc.c
-index 62eac6e65334b..065a52f9235a2 100644
+index 1d941be73561c..dcb07f83e140a 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_crtc.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_crtc.c
-@@ -499,7 +499,7 @@ static int amdgpu_dm_crtc_late_register(struct drm_crtc *crtc)
+@@ -500,7 +500,7 @@ static int amdgpu_dm_crtc_late_register(struct drm_crtc *crtc)
  }
  #endif
  
@@ -402,7 +352,7 @@ index 62eac6e65334b..065a52f9235a2 100644
  /**
   * dm_crtc_additional_color_mgmt - enable additional color properties
   * @crtc: DRM CRTC
-@@ -581,7 +581,7 @@ static const struct drm_crtc_funcs amdgpu_dm_crtc_funcs = {
+@@ -582,7 +582,7 @@ static const struct drm_crtc_funcs amdgpu_dm_crtc_funcs = {
  #if defined(CONFIG_DEBUG_FS)
  	.late_register = amdgpu_dm_crtc_late_register,
  #endif
@@ -411,7 +361,7 @@ index 62eac6e65334b..065a52f9235a2 100644
  	.atomic_set_property = amdgpu_dm_atomic_crtc_set_property,
  	.atomic_get_property = amdgpu_dm_atomic_crtc_get_property,
  #endif
-@@ -810,7 +810,7 @@ int amdgpu_dm_crtc_init(struct amdgpu_display_manager *dm,
+@@ -811,7 +811,7 @@ int amdgpu_dm_crtc_init(struct amdgpu_display_manager *dm,
  
  	drm_mode_crtc_set_gamma_size(&acrtc->base, MAX_COLOR_LEGACY_LUT_ENTRIES);
  
@@ -421,10 +371,10 @@ index 62eac6e65334b..065a52f9235a2 100644
  #endif
  	return 0;
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_plane.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_plane.c
-index 824ef3ce5de0a..571c2907d5659 100644
+index a2b8f70336160..fa73c83f12113 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_plane.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_plane.c
-@@ -1943,7 +1943,7 @@ STATIC_IFN_KUNIT void amdgpu_dm_plane_drm_plane_destroy_state(struct drm_plane *
+@@ -1925,7 +1925,7 @@ STATIC_IFN_KUNIT void amdgpu_dm_plane_drm_plane_destroy_state(struct drm_plane *
  }
  EXPORT_IF_KUNIT(amdgpu_dm_plane_drm_plane_destroy_state);
  
@@ -433,7 +383,7 @@ index 824ef3ce5de0a..571c2907d5659 100644
  static void
  dm_atomic_plane_attach_color_mgmt_properties(struct amdgpu_display_manager *dm,
  					     struct drm_plane *plane)
-@@ -2173,7 +2173,7 @@ static const struct drm_plane_funcs dm_plane_funcs = {
+@@ -2155,7 +2155,7 @@ static const struct drm_plane_funcs dm_plane_funcs = {
  	.atomic_destroy_state = amdgpu_dm_plane_drm_plane_destroy_state,
  	.format_mod_supported = amdgpu_dm_plane_format_mod_supported,
  	.format_mod_supported_async = amdgpu_dm_plane_format_mod_supported,
@@ -442,7 +392,7 @@ index 824ef3ce5de0a..571c2907d5659 100644
  	.atomic_set_property = dm_atomic_plane_set_property,
  	.atomic_get_property = dm_atomic_plane_get_property,
  #endif
-@@ -2270,7 +2270,7 @@ int amdgpu_dm_plane_init(struct amdgpu_display_manager *dm,
+@@ -2277,7 +2277,7 @@ int amdgpu_dm_plane_init(struct amdgpu_display_manager *dm,
  	else
  		drm_plane_helper_add(plane, &dm_plane_helper_funcs);
  
@@ -452,7 +402,7 @@ index 824ef3ce5de0a..571c2907d5659 100644
  #else
  	res = dm_plane_init_colorops(plane);
 diff --git a/drivers/input/evdev.c b/drivers/input/evdev.c
-index 3a718d6000063..1689d9cdb2598 100644
+index 8bfaaa45e0b95..cc3777938374d 100644
 --- a/drivers/input/evdev.c
 +++ b/drivers/input/evdev.c
 @@ -47,6 +47,7 @@ struct evdev_client {
@@ -516,10 +466,10 @@ index 3a718d6000063..1689d9cdb2598 100644
  }
  
 diff --git a/drivers/md/dm-crypt.c b/drivers/md/dm-crypt.c
-index 608b617fb817f..787f881be9bf3 100644
+index df1a4d0cda6bc..4fb84cda0b688 100644
 --- a/drivers/md/dm-crypt.c
 +++ b/drivers/md/dm-crypt.c
-@@ -3226,6 +3226,9 @@ static int crypt_ctr(struct dm_target *ti, unsigned int argc, char **argv)
+@@ -3238,6 +3238,9 @@ static int crypt_ctr(struct dm_target *ti, unsigned int argc, char **argv)
  			goto bad;
  	}
  
@@ -543,10 +493,10 @@ index 06d0df1053823..5204e9a3cea30 100644
  	mm->end_data = end_data;
  	mm->start_stack = bprm->p;
 diff --git a/fs/dcache.c b/fs/dcache.c
-index 1b1a81f10da67..9cd82c6b35456 100644
+index 456abd41a1044..b17a86a14e4f4 100644
 --- a/fs/dcache.c
 +++ b/fs/dcache.c
-@@ -73,8 +73,8 @@
+@@ -75,8 +75,8 @@
   * If no ancestor relationship:
   * arbitrary, since it's serialized on rename_lock
   */
@@ -558,10 +508,10 @@ index 1b1a81f10da67..9cd82c6b35456 100644
  unsigned long vfs_pressure_ratio(unsigned long val)
  {
 diff --git a/fs/readdir.c b/fs/readdir.c
-index 76bb1ae3a4504..4d9b7a45e72a0 100644
+index f2288841337ad..5fcbfb989d94c 100644
 --- a/fs/readdir.c
 +++ b/fs/readdir.c
-@@ -149,7 +149,7 @@ EXPORT_SYMBOL(iterate_dir);
+@@ -154,7 +154,7 @@ EXPORT_SYMBOL(iterate_dir);
   */
  static int verify_dirent_name(const char *name, int len)
  {
@@ -571,7 +521,7 @@ index 76bb1ae3a4504..4d9b7a45e72a0 100644
  	if (memchr(name, '/', len))
  		return -EIO;
 diff --git a/include/linux/blkdev.h b/include/linux/blkdev.h
-index 4f7905c3412b8..12f9cdf97c2bb 100644
+index b5d247474e777..cb219b1c4268e 100644
 --- a/include/linux/blkdev.h
 +++ b/include/linux/blkdev.h
 @@ -682,7 +682,8 @@ enum {
@@ -665,10 +615,10 @@ index 7e215330199cf..e17659a06c31d 100644
  void finish_wait(struct wait_queue_head *wq_head, struct wait_queue_entry *wq_entry);
  long wait_woken(struct wait_queue_entry *wq_entry, unsigned mode, long timeout);
 diff --git a/init/Kconfig b/init/Kconfig
-index 8583d9f06c522..1b00d77af23e2 100644
+index ad592fdf29af4..859ceaa80951a 100644
 --- a/init/Kconfig
 +++ b/init/Kconfig
-@@ -218,6 +218,12 @@ config THREAD_INFO_IN_TASK
+@@ -223,6 +223,12 @@ config THREAD_INFO_IN_TASK
  
  menu "General setup"
  
@@ -681,7 +631,7 @@ index 8583d9f06c522..1b00d77af23e2 100644
  config BROKEN
  	bool
  	help
-@@ -2257,7 +2263,7 @@ config RUST
+@@ -2262,7 +2268,7 @@ config RUST
  	depends on !MODVERSIONS || GENDWARFKSYMS
  	depends on !GCC_PLUGIN_RANDSTRUCT
  	depends on !RANDSTRUCT
@@ -691,10 +641,10 @@ index 8583d9f06c522..1b00d77af23e2 100644
  	select CFI_ICALL_NORMALIZE_INTEGERS if CFI
  	depends on !KASAN || CC_IS_CLANG
 diff --git a/init/main.c b/init/main.c
-index 2613d3f9b3ce9..74093eae427e3 100644
+index 46c1fb7c04dfe..ca9f26584e2d5 100644
 --- a/init/main.c
 +++ b/init/main.c
-@@ -1294,10 +1294,13 @@ static __init_or_module void
+@@ -1299,10 +1299,13 @@ static __init_or_module void
  trace_initcall_finish_cb(void *data, initcall_t fn, int ret)
  {
  	ktime_t rettime, *calltime = data;
@@ -711,7 +661,7 @@ index 2613d3f9b3ce9..74093eae427e3 100644
  
  static __init_or_module void
 diff --git a/kernel/fork.c b/kernel/fork.c
-index 416758c8a3d43..a9d6bea99f5ac 100644
+index ddd3dbc0850b7..a3fc98f086ab1 100644
 --- a/kernel/fork.c
 +++ b/kernel/fork.c
 @@ -127,6 +127,12 @@
@@ -727,7 +677,7 @@ index 416758c8a3d43..a9d6bea99f5ac 100644
  /*
   * Minimum number of threads to boot the kernel
   */
-@@ -2111,6 +2117,11 @@ __latent_entropy struct task_struct *copy_process(
+@@ -2130,6 +2136,11 @@ __latent_entropy struct task_struct *copy_process(
  			return ERR_PTR(-EPERM);
  	}
  
@@ -739,7 +689,7 @@ index 416758c8a3d43..a9d6bea99f5ac 100644
  	/*
  	 * Force any signals received before this point to be delivered
  	 * before the fork happens.  Collect up signals sent to multiple
-@@ -3182,6 +3193,10 @@ static int check_unshare_flags(unsigned long unshare_flags)
+@@ -3219,6 +3230,10 @@ static int check_unshare_flags(unsigned long unshare_flags)
  		if (!current_is_single_threaded())
  			return -EINVAL;
  	}
@@ -750,7 +700,7 @@ index 416758c8a3d43..a9d6bea99f5ac 100644
  
  	return 0;
  }
-@@ -3411,6 +3426,15 @@ static const struct ctl_table fork_sysctl_table[] = {
+@@ -3452,6 +3467,15 @@ static const struct ctl_table fork_sysctl_table[] = {
  		.mode		= 0644,
  		.proc_handler	= sysctl_max_threads,
  	},
@@ -805,7 +755,7 @@ index 332df7a7a6347..97da8e075b749 100644
  	  of milliseconds or more.  Therefore, when enabling this option,
  	  it is your responsibility to ensure that latency-sensitive
 diff --git a/kernel/rcu/rcutorture.c b/kernel/rcu/rcutorture.c
-index 794937e13e7c3..09495f03b0786 100644
+index 83819424cf35d..06a6b8f6d736e 100644
 --- a/kernel/rcu/rcutorture.c
 +++ b/kernel/rcu/rcutorture.c
 @@ -3247,7 +3247,7 @@ static int rcutorture_booster_init(unsigned int cpu)
@@ -849,10 +799,10 @@ index 96848fc1f02b8..a5d2b5c95c510 100644
  	rnp = rcu_get_root();
  	raw_spin_lock_irqsave_rcu_node(rnp, flags);
 diff --git a/kernel/rcu/tree_nocb.h b/kernel/rcu/tree_nocb.h
-index 19bb42672baf8..654c9542fba3f 100644
+index b6cfee4e50399..3ce0576302714 100644
 --- a/kernel/rcu/tree_nocb.h
 +++ b/kernel/rcu/tree_nocb.h
-@@ -1456,7 +1456,7 @@ static void rcu_spawn_cpu_nocb_kthread(int cpu)
+@@ -1455,7 +1455,7 @@ static void rcu_spawn_cpu_nocb_kthread(int cpu)
  		}
  		WRITE_ONCE(rdp_gp->nocb_gp_kthread, t);
  		if (kthread_prio)
@@ -861,7 +811,7 @@ index 19bb42672baf8..654c9542fba3f 100644
  	}
  	mutex_unlock(&rdp_gp->nocb_gp_kthread_mutex);
  
-@@ -1472,7 +1472,7 @@ static void rcu_spawn_cpu_nocb_kthread(int cpu)
+@@ -1471,7 +1471,7 @@ static void rcu_spawn_cpu_nocb_kthread(int cpu)
  		kthread_park(t);
  
  	if (IS_ENABLED(CONFIG_RCU_NOCB_CPU_CB_BOOST) && kthread_prio)
@@ -893,7 +843,7 @@ index 743c16247fc05..870c0c80cb925 100644
  	wake_up_process(t); /* get to TASK_INTERRUPTIBLE quickly. */
  }
 diff --git a/kernel/sched/core.c b/kernel/sched/core.c
-index f78275192036b..277fa24c51ee7 100644
+index 645111c09d7ea..ec58ac1648eda 100644
 --- a/kernel/sched/core.c
 +++ b/kernel/sched/core.c
 @@ -673,7 +673,7 @@ void raw_spin_rq_lock_nested(struct rq *rq, int subclass)
@@ -914,7 +864,7 @@ index f78275192036b..277fa24c51ee7 100644
  		return;
  	rq->clock += delta;
  
-@@ -6240,7 +6240,7 @@ pick_next_task(struct rq *rq, struct rq_flags *rf)
+@@ -6258,7 +6258,7 @@ pick_next_task(struct rq *rq, struct rq_flags *rf)
  	struct rq *rq_i;
  	bool need_sync = false;
  
@@ -923,7 +873,7 @@ index f78275192036b..277fa24c51ee7 100644
  		return __pick_next_task(rq, rf);
  
  	cpu = cpu_of(rq);
-@@ -7772,7 +7772,7 @@ void rt_mutex_setprio(struct task_struct *p, struct task_struct *pi_task)
+@@ -7820,7 +7820,7 @@ void rt_mutex_setprio(struct task_struct *p, struct task_struct *pi_task)
  #if !defined(CONFIG_PREEMPTION) || defined(CONFIG_PREEMPT_DYNAMIC)
  int __sched __cond_resched(void)
  {
@@ -932,7 +882,7 @@ index f78275192036b..277fa24c51ee7 100644
  		preempt_schedule_common();
  		return 1;
  	}
-@@ -9483,7 +9483,7 @@ void sched_release_group(struct task_group *tg)
+@@ -9531,7 +9531,7 @@ void sched_release_group(struct task_group *tg)
  	spin_unlock_irqrestore(&task_group_lock, flags);
  }
  
@@ -941,7 +891,7 @@ index f78275192036b..277fa24c51ee7 100644
  {
  	struct task_group *tg;
  
-@@ -9495,8 +9495,13 @@ static void sched_change_group(struct task_struct *tsk)
+@@ -9543,8 +9543,13 @@ static void sched_change_group(struct task_struct *tsk)
  	tg = container_of(task_css_check(tsk, cpu_cgrp_id, true),
  			  struct task_group, css);
  	tg = autogroup_task_group(tsk, tg);
@@ -956,7 +906,7 @@ index f78275192036b..277fa24c51ee7 100644
  #ifdef CONFIG_FAIR_GROUP_SCHED
  	if (tsk->sched_class->task_change_group)
  		tsk->sched_class->task_change_group(tsk);
-@@ -9505,6 +9510,18 @@ static void sched_change_group(struct task_struct *tsk)
+@@ -9553,6 +9558,18 @@ static void sched_change_group(struct task_struct *tsk)
  		set_task_rq(tsk, task_cpu(tsk));
  }
  
@@ -975,7 +925,7 @@ index f78275192036b..277fa24c51ee7 100644
  /*
   * Change task's runqueue when it moves between groups.
   *
-@@ -9514,16 +9531,21 @@ static void sched_change_group(struct task_struct *tsk)
+@@ -9562,16 +9579,21 @@ static void sched_change_group(struct task_struct *tsk)
   */
  void sched_move_task(struct task_struct *tsk, bool for_autogroup)
  {
@@ -1000,10 +950,10 @@ index f78275192036b..277fa24c51ee7 100644
  			scx_cgroup_move_task(tsk);
  		if (scope->running)
 diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
-index 8dff37059faf7..a367b5292e387 100644
+index d1ea0e53f1657..59d50009e42a9 100644
 --- a/kernel/sched/fair.c
 +++ b/kernel/sched/fair.c
-@@ -14603,7 +14603,7 @@ static int sched_balance_newidle(struct rq *this_rq, struct rq_flags *rf)
+@@ -14952,7 +14952,7 @@ static int sched_balance_newidle(struct rq *this_rq, struct rq_flags *rf)
  
  		update_next_balance(sd, &next_balance);
  
@@ -1071,7 +1021,7 @@ index a049415512c67..02f5389a4baa0 100644
  static int __read_mostly sysctl_compact_memory;
  
 diff --git a/mm/huge_memory.c b/mm/huge_memory.c
-index ced400f72d43a..0b9f663db28e7 100644
+index 5f7e3320d4d06..e09756d46924c 100644
 --- a/mm/huge_memory.c
 +++ b/mm/huge_memory.c
 @@ -65,7 +65,11 @@ unsigned long transparent_hugepage_flags __read_mostly =
@@ -1087,10 +1037,10 @@ index ced400f72d43a..0b9f663db28e7 100644
  	(1<<TRANSPARENT_HUGEPAGE_USE_ZERO_PAGE_FLAG);
  
 diff --git a/mm/page_alloc.c b/mm/page_alloc.c
-index 12fac9084c483..53436e8b94143 100644
+index 55232081a32b2..05609a4097773 100644
 --- a/mm/page_alloc.c
 +++ b/mm/page_alloc.c
-@@ -274,7 +274,11 @@ const char * const migratetype_names[MIGRATE_TYPES] = {
+@@ -275,7 +275,11 @@ const char * const migratetype_names[MIGRATE_TYPES] = {
  
  int min_free_kbytes = 1024;
  int user_min_free_kbytes = -1;
@@ -1103,10 +1053,10 @@ index 12fac9084c483..53436e8b94143 100644
  int defrag_mode;
  
 diff --git a/mm/swap_state.c b/mm/swap_state.c
-index f3961fdd857dc..578624d192135 100644
+index 0d9b0d876b565..046157fe52028 100644
 --- a/mm/swap_state.c
 +++ b/mm/swap_state.c
-@@ -1014,17 +1014,8 @@ static const struct ctl_table swap_readahead_sysctl_table[] = {
+@@ -1031,17 +1031,8 @@ static const struct ctl_table swap_readahead_sysctl_table[] = {
  
  static void __init swap_readahead_setup(void)
  {
@@ -1127,7 +1077,7 @@ index f3961fdd857dc..578624d192135 100644
  	register_sysctl_init("vm", swap_readahead_sysctl_table);
  }
 diff --git a/mm/vmscan.c b/mm/vmscan.c
-index f11491ee9ed5c..2339206aa29d0 100644
+index 88fd31d135853..9ca2efcd9befd 100644
 --- a/mm/vmscan.c
 +++ b/mm/vmscan.c
 @@ -198,7 +198,11 @@ struct scan_control {
@@ -1142,7 +1092,7 @@ index f11491ee9ed5c..2339206aa29d0 100644
  
  static int sc_swappiness(struct scan_control *sc, struct mem_cgroup *memcg)
  {
-@@ -4204,7 +4208,11 @@ static bool lruvec_is_reclaimable(struct lruvec *lruvec, struct scan_control *sc
+@@ -4206,7 +4210,11 @@ static bool lruvec_is_reclaimable(struct lruvec *lruvec, struct scan_control *sc
  }
  
  /* to protect the working set of the last N jiffies */
@@ -1155,10 +1105,10 @@ index f11491ee9ed5c..2339206aa29d0 100644
  static void lru_gen_age_node(struct pglist_data *pgdat, struct scan_control *sc)
  {
 diff --git a/net/ipv4/inet_connection_sock.c b/net/ipv4/inet_connection_sock.c
-index 6257459bcee24..76a2a1a4fc9b6 100644
+index ca3057192e6da..5e26a1b877596 100644
 --- a/net/ipv4/inet_connection_sock.c
 +++ b/net/ipv4/inet_connection_sock.c
-@@ -619,7 +619,7 @@ static int inet_csk_wait_for_connect(struct sock *sk, long timeo)
+@@ -621,7 +621,7 @@ static int inet_csk_wait_for_connect(struct sock *sk, long timeo)
  	 * having to remove and re-insert us on the wait queue.
  	 */
  	for (;;) {

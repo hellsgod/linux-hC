@@ -6,6 +6,23 @@ The goal is to create a responsive and efficient kernel tailored to my hardware 
 
 This repository is primarily maintained for my personal use. I make it publicly available for anyone interested in experimenting with it.
 
+## Quick Start — Configurator v1.1
+
+The optional terminal-based configurator provides a guided way to configure and build either kernel variant without editing the PKGBUILD. It is intended for users who are new to custom kernel builds as well as those who prefer an interactive interface.
+
+On an up-to-date Arch Linux or compatible x86-64 system, install the basic build tools:
+
+```bash
+sudo pacman -S --needed base-devel git python
+git clone https://github.com/hellsgod/linux-hC.git
+cd linux-hC
+./configure.sh
+```
+
+Run the configurator and `makepkg` as a regular user, not root. Select Stable or Release candidate, choose **Portable defaults** for a first build, review the settings, and select **Save & build**. Use Up/Down to navigate, Enter to select, and Escape to return.
+
+The configurator builds packages but does not install them. See [Installing and booting](#installing-and-booting) below. Keep a known-working kernel installed as a fallback.
+
 ## About
 
 `linux-hC` and `linux-hC-rc` use a modified version of the [CachyOS PKGBUILD](https://github.com/CachyOS/linux-cachyos).
@@ -78,7 +95,7 @@ This is not intended to be a kernel for everyone.
 - **BORE (Burst-Oriented Response Enhancer)** — Default scheduler enhancements by Masahito Suzuki. [Repository](https://github.com/firelzrd/bore-scheduler)
 - **poc-selector** — Optimized idle CPU selection. [Repository](https://github.com/firelzrd/poc-selector)
 - **Cambyses** — Custom load-balancing optimizations. [Repository](https://github.com/firelzrd/cambyses)
-- **TEO** — Default CPU idle governor instead of menu.
+- **CPU Idle Governors** — Upstream governor selection is retained by default (`auto`), with the option to explicitly select a governor suited to the user's hardware and workload.
 - **NAP** — Alternative CPU idle governor, compiled into the kernel but requiring explicit activation through the kernel command line. [Repository](https://github.com/firelzrd/nap)
 
 ### Memory Management
@@ -146,117 +163,136 @@ For more information about the profiling process, available presets, workload de
 
 The exact patch selection may change between kernel versions.
 
-## Building the Kernel
+## Using the Configurator
 
-The PKGBUILD is configured for my personal system by default. **You should review and adjust the configuration before building it on different hardware.**
+### Starting configurations
 
-### 1. CPU Optimization
+| Setting | Maintainer defaults | Portable defaults |
+|---|---|---|
+| CPU architecture | Zen 4 | Generic x86-64 |
+| Compiler | Custom LLVM | System LLVM |
+| LTO | ThinLTO | ThinLTO |
+| Scheduler | BORE (CachyOS selection) | BORE (CachyOS selection) |
+| AutoFDO | Development profile | Disabled |
+| NVIDIA open module | Enabled | Disabled |
+| CPU idle governor | Auto | Auto |
+| Debug package | Disabled | Disabled |
 
-Set the following variable in the PKGBUILD:
+Maintainer defaults are read from the selected PKGBUILD, so they can evolve with the kernel. Portable defaults start from those defaults and override the architecture, toolchain, NVIDIA, AutoFDO and idle governor settings; they are not a separate kernel configuration. The table describes the settings shipped with this release.
 
-`"${_processor_opt:=zen4}"`
+### Configuration categories
 
-Available options:
-
-| Option | Description |
+| Category | Options |
 |---|---|
-| `zen4` | Optimization settings for Zen 4 |
-| `native` | Optimize for the CPU used during compilation |
-| `generic` | More portable configuration for different CPUs |
+| CPU & architecture | Architecture, scheduler, idle governor, performance frequency governor |
+| Kernel & memory | hC tuning, timer frequency, tick mode, preemption, transparent hugepages |
+| Compiler & LTO | Custom LLVM paths, Thin/Full/no LTO, package suffixes, KCFI |
+| AutoFDO & Propeller | Profile selection, profiling build, optional debug package, Propeller |
+| Modules & advanced | NVIDIA open module, localmodconfig, running kernel config, nconfig/xconfig |
 
-I do not use [graysky2's kernel_compiler_patch](https://github.com/graysky2/kernel_compiler_patch), so these are the only supported options.
+Use **Review configuration** before saving. The configurator validates supported combinations and local files. Advanced Kconfig options can override earlier selections; localmodconfig can omit drivers needed later. The non-LTO option retains the existing non-LTO compiler path and requires AutoFDO, Propeller, KCFI and custom LLVM to be disabled.
 
-### 2. LLVM/Clang Configuration
+### Build options
 
-By default, the PKGBUILD uses my custom LLVM/Clang installation.
+**Save configuration** writes the settings without building. **Save & build** verifies sources and builds with `makepkg -scC` by default:
 
-To use the system LLVM/Clang toolchain instead, set:
+| Option | Default | Purpose |
+|---|---|---|
+| `-s` | On | Install missing repository dependencies |
+| `-c` | On | Clean work files after a successful build |
+| `-C` | On | Clean the source directory before building |
+| `updpkgsums` | Off | Regenerate temporary recipe checksums for intentional source changes |
 
-`"${_custom_llvm=no}"`
+The flags can be toggled independently. Checksum regeneration requires `pacman-contrib` and explicit confirmation; do not use it to bypass an unexpected integrity failure. `makepkg --verifysource` runs before compilation, and failed commands stop the sequence. The PKGBUILD declares build dependencies, including Rust and LLVM where applicable. AUR dependencies, unavailable repository versions (including the required pahole version for LTO), and custom toolchains must be supplied separately. Allow sufficient disk space and RAM for kernel compilation.
 
-To use a custom LLVM/Clang installation, enable it:
+### Local configuration
 
-`"${_custom_llvm=yes}"`
+Each variant stores its own `config.conf` and `build-options.json`, ignored by Git. The former is sourced as trusted shell code by the PKGBUILD; only use files you trust. Removing `config.conf` restores the PKGBUILD defaults (subject to any environment overrides). Removing `build-options.json` restores the default TUI build options. Neither file is required for a manual build.
 
-Then adjust the following paths to match your installation:
+## Building Manually
+
+The configurator is entirely optional. Enter `linux-hC` or `linux-hC-rc`, remove any unwanted local `config.conf`, and edit the build options near the top of the PKGBUILD. No Python frontend is required for this workflow.
+
+### Architecture and compiler
 
 ```bash
-"${_custom_llvm_path=/home/hellsgod/clang24/bin}"
-"${_custom_libclang_path=/home/hellsgod/clang24/lib}"
+: "${_processor_opt=generic}"
+: "${_custom_llvm=no}"
+: "${_use_llvm_lto:=thin}"
 ```
 
-The custom libclang path is used for Rust-related build components.
+Supported architecture selections are `generic` (x86-64 baseline), `generic_v2`, `generic_v3`, `generic_v4`, `zen4` (znver4), and `native`. Higher ISA levels and native builds require compatible target CPUs. The graysky2 compiler patch is not used.
 
-### 3. AutoFDO Configuration
+For custom LLVM, set `_custom_llvm=yes` and adjust `_custom_llvm_path` and `_custom_libclang_path` to the actual bin and lib directories. The latter is needed for Rust-related build components. My prebuilt toolchain is available in the [clang repository](https://github.com/hellsgod/clang).
 
-AutoFDO is enabled by default, using the Development profile generated on my AMD Ryzen 9 9950X.
+### AutoFDO and NVIDIA
 
 ```bash
 : "${_autofdo:=yes}"
-: "${_autofdo_profile_name:=hC-development.afdo}"
+: "${_autofdo_profile_name=hC-balanced.afdo}"
+: "${_build_nvidia_open:=no}"
 ```
 
-Both the Development and Balanced profiles are included in the repository.
+Use `hC-development.afdo`, `hC-balanced.afdo`, or a local `.afdo` filename. Set `_autofdo=no` to disable AutoFDO. Enable `_build_nvidia_open=yes` only for supported NVIDIA hardware and ensure the matching `nvidia-utils` version is available. The module is packaged separately for the corresponding kernel; it is not a substitute for the userspace driver.
 
-To use the Balanced profile instead, change the profile name in the PKGBUILD:
+Build without installing:
 
 ```bash
-: "${_autofdo_profile_name:=hC-balanced.afdo}"
+makepkg -scC
 ```
 
-After changing the profile, update the source checksums before building the kernel:
+Maintainers can continue using `updpkgsums` after intentional source or manual configuration changes, followed by `makepkg` as usual. NVIDIA Open is appended to the source array only when enabled. Release PKGBUILDs should be published with NVIDIA enabled and the complete checksum array, with the NVIDIA checksum last.
+
+The configurator creates a temporary PKGBUILD in the selected kernel directory and selects the corresponding release checksums. The original PKGBUILD is never rewritten by the configurator. With NVIDIA disabled, neither its archive nor its checksum is needed. Both bundled AutoFDO profiles and other release sources remain in the source array. If a manual checksum update with NVIDIA disabled removed the NVIDIA checksum, restore the complete release checksums before enabling NVIDIA in the configurator. Explicit checksum regeneration in the configurator applies only to the temporary recipe and is not persisted; it should only be used for intentional, trusted source changes. For permanent updates, use the manual workflow. Custom local AutoFDO and Propeller profiles are not authenticated by the release checksums.
+
+## Installing and booting
+
+After a successful build, inspect the package paths reported by the configurator or run `makepkg --packagelist` in the selected kernel directory. Install the desired kernel and matching headers using `sudo pacman -U` with their actual package filenames. Include the matching NVIDIA open module package if you selected it and need it. The optional debug package is not required for normal use or AutoFDO profiling.
+
+Ensure your initramfs and bootloader entries are correctly configured for the new kernel. Keep an existing working kernel and boot entry available. Reboot into the new kernel and check `uname -r`.
+
+## Creating a Personal AutoFDO Profile
+
+1. In the configurator, select **AutoFDO & Propeller → AutoFDO profile → Profiling build (without profile)**. Leave **Debug package** disabled unless you independently need it.
+2. Build and install the kernel, then boot it.
+3. Copy the exported `vmlinux.unstripped` from the selected kernel directory into the root directory of [hC-autofdo](https://github.com/hellsgod/hC-autofdo).
+4. Follow the hC-autofdo instructions to record workloads and generate a profile on the matching running kernel.
+5. Copy the generated `.afdo` file into the selected linux-hC kernel directory. Reopen the profile menu (or refresh the list), select the file, and rebuild.
+
+For the equivalent manual profiling build, use:
 
 ```bash
-updpkgsums
+: "${_autofdo:=yes}"
+: "${_autofdo_profile_name=}"
+: "${_build_debug:=no}"
 ```
 
-I use the Development profile on my own system because it reflects my compilation-heavy desktop usage. If compiling large projects is not a regular part of your workload, the Balanced profile may be a more appropriate starting point.
+The empty profile name is intentional. Profiling builds enable full, non-split DWARF5 debug information independently of the optional `-dbg` package. The PKGBUILD copies the actual `vmlinux.unstripped` build artifact into the package directory before packaging; it does not substitute the ordinary `vmlinux`. The export survives `makepkg -scC` and is ignored by Git. It can exceed 1 GiB, so allow additional disk space.
 
-#### Using a Custom Profile
+Other build modes neither export nor delete this file. An older export may remain, so always use the ELF from the exact kernel build being profiled. The export is replaced only after a successful copy. The configurator discovers local `.afdo` files dynamically; only Development and Balanced are bundled.
 
-You can also generate your own workload-specific profile using [hC-AutoFDO](https://github.com/hellsgod/hC-autofdo).
+## CPU Idle Governors
 
-Place the generated profile in the same directory as the PKGBUILD and adjust the profile name accordingly:
+The configurator offers `auto`, `menu`, `teo`, `nap`, `ladder` and `haltpoll`. Explicit selections add `cpuidle.governor=` to the built-in x86 kernel command line, preserving unrelated arguments and leaving bootloader files untouched. Auto removes that built-in governor argument and lets the kernel select a governor. Governor ratings are not modified. Bootloader arguments may take precedence; runtime availability depends on hardware and kernel support.
+
+Check the active and available governors after boot:
 
 ```bash
-: "${_autofdo_profile_name:=custom.afdo}"
+cat /sys/devices/system/cpu/cpuidle/current_governor
+cat /sys/devices/system/cpu/cpuidle/available_governors
 ```
 
-**Important:** Whenever you switch profiles or replace an existing profile with a newly generated one, run `updpkgsums` before building the kernel. Otherwise, the source integrity check will fail.
+## A Modular Approach
 
-The `updpkgsums` command is provided by the `pacman-contrib` package.
+My intention is to provide independent tools that help users tailor a kernel to their own hardware and workload, rather than prescribe a universally optimal configuration.
 
-#### Disabling AutoFDO
+| Project | Purpose |
+|---|---|
+| linux-hC | Configure and build a kernel with selected patches and build options. |
+| [hC-autofdo](https://github.com/hellsgod/hC-autofdo) | Generate personal AutoFDO profiles from representative workloads. |
+| hC-idlebench | Measure CPU idle governor behavior on the target system to inform governor selection (separate project in development). |
 
-If you prefer to build the kernel without AutoFDO, set:
-
-```bash
-: "${_autofdo:=no}"
-```
-
-The supplied profiles are generated on my own hardware and reflect specific workload patterns. I do not guarantee performance improvements on other hardware configurations or workloads.
-
-### 4. Build and Install
-
-After reviewing the configuration, build and install the kernel using:
-
-```bash
-makepkg -si
-```
-
-You can modify the PKGBUILD to enable or disable additional features according to your requirements.
-
-## NVIDIA Open Kernel Module
-
-Both `linux-hC` and `linux-hC-rc` can compile the NVIDIA open kernel module as part of the kernel build process.
-
-This is enabled by default for my personal setup.
-
-To disable it, set:
-
-`"${_build_nvidia_open=no}"`
-
-The module is built for the corresponding kernel version.
+None of these tools is a mandatory dependency of the others. You can build linux-hC manually, use a bundled profile or disable AutoFDO, and choose an idle governor without running benchmarks. The companion tools are intended to support informed choices, not guarantee performance improvements.
 
 ## Disclaimer
 
@@ -271,3 +307,4 @@ Use it at your own risk.
 Thanks to the Linux kernel developers, CachyOS, ZEN, Clear Linux, XanMod, pf-kernel, and the independent developers whose work makes this project possible.
 
 All credit for individual patches and features belongs to their respective authors and maintainers.
+
