@@ -223,6 +223,11 @@ else
     _pkgsuffix="hC-rc-mobile"
 fi
 
+# Automatically append a suffix for AutoFDO profiling builds
+if [[ $_autofdo == yes && -z $_autofdo_profile_name ]]; then
+    _pkgsuffix+="-profile"
+fi
+
 pkgbase="linux-$_pkgsuffix"
 _major=7.4
 _minor=0
