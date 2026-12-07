@@ -95,7 +95,7 @@ This is not intended to be a kernel for everyone.
 - **BORE (Burst-Oriented Response Enhancer)** — Default scheduler enhancements by Masahito Suzuki. [Repository](https://github.com/firelzrd/bore-scheduler)
 - **poc-selector** — Optimized idle CPU selection. [Repository](https://github.com/firelzrd/poc-selector)
 - **Cambyses** — Custom load-balancing optimizations. [Repository](https://github.com/firelzrd/cambyses)
-- **CPU Idle Governors** — Upstream governor selection is retained by default (`auto`), with the option to explicitly select a governor suited to the user's hardware and workload.
+- **TEO** — Default CPU idle governor instead of menu, with the option to explicitly select a governor suited to the user's hardware and workload.
 - **NAP** — Alternative CPU idle governor, compiled into the kernel but requiring explicit activation through the kernel command line. [Repository](https://github.com/firelzrd/nap)
 
 ### Memory Management
