@@ -81,7 +81,7 @@ pkgname = linux-hC-headers
 	depends = clang
 	depends = llvm
 	depends = lld
-	depends = pahole>=1:1.32-2
+	depends = pahole
 	provides = LINUX-HEADERS
 
 pkgname = linux-hC-nvidia-open
