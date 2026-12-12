@@ -382,7 +382,16 @@ prepare() {
     done
 
     echo "Setting config..."
-    cp ../config .config
+    # Select the base before applying the requested build settings.
+    if [[ $_use_current == yes ]]; then
+        [[ -r /proc/config.gz ]] || _die "Cannot read /proc/config.gz"
+        zcat /proc/config.gz > .config && [[ -s .config ]] || _die "Cannot extract running kernel configuration"
+        scripts/config -d AUTOFDO_CLANG -d PROPELLER_CLANG -d CFI_CLANG -d CFI_AUTO_DEFAULT \
+            -d LTO_NONE -d LTO_CLANG_FULL -d LTO_CLANG_THIN -d LTO_CLANG_THIN_DIST \
+            -d HZ_500 -d HZ_600 -d HZ_750 -d PREEMPT_RT -d PREEMPT_NONE -d PREEMPT_VOLUNTARY || return 1
+    else
+        cp ../config .config || return 1
+    fi
 
     ### Select CPU optimization
     if [ -n "$_processor_opt" ]; then
@@ -411,7 +420,7 @@ prepare() {
     case "$_cpusched" in
         cachyos|bore|hardened) scripts/config -e SCHED_BORE;;
         bmq) scripts/config -e SCHED_ALT -e SCHED_BMQ;;
-        eevdf) ;;
+        eevdf) scripts/config -d SCHED_BORE;;
         rt) scripts/config -e PREEMPT_RT;;
         rt-bore) scripts/config -e SCHED_BORE -e PREEMPT_RT;;
         *) _die "The value $_cpusched is invalid. Choose the correct one again.";;
@@ -530,21 +539,6 @@ prepare() {
 
     echo "Enable USER_NS_UNPRIVILEGED"
     scripts/config -e USER_NS
-
-    ### Optionally use running kernel's config
-    # code originally by nous; http://aur.archlinux.org/packages.php?ID=40191
-    if [ "$_use_current" = "yes" ]; then
-        if [[ -s /proc/config.gz ]]; then
-            echo "Extracting config from /proc/config.gz..."
-            # modprobe configs
-            zcat /proc/config.gz > ./.config
-        else
-            warning "Your kernel was not compiled with IKPROC!"
-            warning "You cannot read the current config!"
-            warning "Aborting!"
-            exit
-        fi
-    fi
 
     ### Optionally load needed modules for the make localmodconfig
     # See https://aur.archlinux.org/packages/modprobed-db

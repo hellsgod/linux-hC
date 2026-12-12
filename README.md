@@ -6,11 +6,11 @@ The goal is to create a responsive and efficient kernel tailored to my hardware 
 
 This repository is primarily maintained for my personal use. I make it publicly available for anyone interested in experimenting with it.
 
-## Quick Start — Configurator v1.1
+## Quick start · Configurator v1.2.0
 
-The optional terminal-based configurator provides a guided way to configure and build either kernel variant without editing the PKGBUILD. It is intended for users who are new to custom kernel builds as well as those who prefer an interactive interface.
+The linux-hC repository includes both kernel variants and the optional terminal configurator. You can also [build manually](#building-manually).
 
-On an up-to-date Arch Linux or compatible x86-64 system, install the basic build tools:
+On an up-to-date Arch Linux x86-64 system, install the basic tools, clone the repository and start the configurator.
 
 ```bash
 sudo pacman -S --needed base-devel git python
@@ -19,9 +19,15 @@ cd linux-hC
 ./configure.sh
 ```
 
-Run the configurator and `makepkg` as a regular user, not root. Select Stable or Release candidate, choose **Portable defaults** for a first build, review the settings, and select **Save & build**. Use Up/Down to navigate, Enter to select, and Escape to return.
+If you already have a trusted checkout, run `./configure.sh` from its root. Run the configurator and makepkg as a regular user.
 
-The configurator builds packages but does not install them. See [Installing and booting](#installing-and-booting) below. Keep a known-working kernel installed as a fallback.
+1. Choose **Stable** or **Release candidate**. Each variant remembers its own settings.
+2. On first use, select **Portable defaults** for generic x86-64, system LLVM and ThinLTO. **Maintainer defaults** uses the custom LLVM paths in the PKGBUILD.
+3. For an everyday desktop build, you can select **AutoFDO & Propeller → AutoFDO profile → hC-balanced.afdo**. Portable defaults leave AutoFDO and NVIDIA off. If you need NVIDIA Open, enable it under **Modules & advanced**.
+4. Choose **Review configuration** to check prerequisites and expected packages. The preview runs `makepkg --packagelist` on a temporary PKGBUILD.
+5. Select **Save & build**, read the summary and press Enter to continue to confirmation. Esc backs out without saving. **Save configuration** saves both kernel and build settings without compiling.
+
+The configurator builds packages without installing them. See [Installing and booting](#installing-and-booting). Keep a working kernel installed as a fallback.
 
 ## About
 
@@ -165,6 +171,10 @@ The exact patch selection may change between kernel versions.
 
 ## Using the Configurator
 
+Use the arrow keys, Home, End and Page Up/Down to navigate. Enter selects an item and Esc returns to the previous screen. In path fields, Ctrl-U clears the value and Esc cancels editing. Set `NO_COLOR=1` for monochrome output.
+
+An asterisk beside the variant marks unsaved changes. Dimmed entries labelled **inactive** depend on another setting. For example, enable Custom LLVM to edit the toolchain paths.
+
 ### Starting configurations
 
 | Setting | Maintainer defaults | Portable defaults |
@@ -190,7 +200,11 @@ Maintainer defaults are read from the selected PKGBUILD, so they can evolve with
 | AutoFDO & Propeller | Profile selection, profiling build, optional debug package, Propeller |
 | Modules & advanced | NVIDIA open module, localmodconfig, running kernel config, nconfig/xconfig |
 
-Use **Review configuration** before saving. The configurator validates supported combinations and local files. Advanced Kconfig options can override earlier selections; localmodconfig can omit drivers needed later. The non-LTO option retains the existing non-LTO compiler path and requires AutoFDO, Propeller, KCFI and custom LLVM to be disabled.
+The summary shows your selections before Kconfig resolves dependencies. The scheduler menu displays the legacy `cachyos` setting as BORE.
+
+**Use running kernel config** loads `/proc/config.gz` before applying your settings. This applies to both variants and manual builds. Leave it off to start with the bundled config. Disabling the performance frequency override keeps the base frequency governor.
+
+Review the final configuration if you use nconfig or xconfig. Local module selection may omit drivers for hardware you connect later.
 
 ### Build options
 
@@ -207,11 +221,17 @@ The flags can be toggled independently. Checksum regeneration requires `pacman-c
 
 ### Local configuration
 
+Both kernel settings and build options stay in memory until you explicitly save or confirm a build. Resetting kernel defaults keeps your build options. A failed preflight or a cancelled confirmation leaves existing files untouched. After confirmation the saved settings remain available even if compilation fails.
+
+The summary shows available RAM and free space on the variant filesystem. Below 30 GiB the configurator displays an advisory warning. Actual space requirements vary with the configuration and your makepkg directories. A profiling build requests confirmation before replacing an existing `vmlinux.unstripped`.
+
 Each variant stores its own `config.conf` and `build-options.json`, ignored by Git. The former is sourced as trusted shell code by the PKGBUILD; only use files you trust. Removing `config.conf` restores the PKGBUILD defaults (subject to any environment overrides). Removing `build-options.json` restores the default TUI build options. Neither file is required for a manual build.
 
 ## Building Manually
 
-The configurator is entirely optional. Enter `linux-hC` or `linux-hC-rc`, remove any unwanted local `config.conf`, and edit the build options near the top of the PKGBUILD. No Python frontend is required for this workflow.
+Enter `linux-hC` or `linux-hC-rc` and edit the options near the top of the PKGBUILD. **Move any local `config.conf` aside before preparing a release.** Otherwise the PKGBUILD loads those overrides, and the NVIDIA selection can change the number of sources.
+
+For an unchanged release, use the shipped checksums. After intentional changes to trusted sources or the NVIDIA source selection, maintainers can run `updpkgsums` followed by `makepkg -cC`.
 
 ### Architecture and compiler
 
@@ -243,11 +263,22 @@ makepkg -scC
 
 Maintainers can continue using `updpkgsums` after intentional source or manual configuration changes, followed by `makepkg` as usual. NVIDIA Open is appended to the source array only when enabled. Release PKGBUILDs should be published with NVIDIA enabled and the complete checksum array, with the NVIDIA checksum last.
 
-The configurator creates a temporary PKGBUILD in the selected kernel directory and selects the corresponding release checksums. The original PKGBUILD is never rewritten by the configurator. With NVIDIA disabled, neither its archive nor its checksum is needed. Both bundled AutoFDO profiles and other release sources remain in the source array. If a manual checksum update with NVIDIA disabled removed the NVIDIA checksum, restore the complete release checksums before enabling NVIDIA in the configurator. Explicit checksum regeneration in the configurator applies only to the temporary recipe and is not persisted; it should only be used for intentional, trusted source changes. For permanent updates, use the manual workflow. Custom local AutoFDO and Propeller profiles are not authenticated by the release checksums.
+### How the TUI handles checksums
+
+The configurator uses the same settings for preview, source verification and compilation. It adjusts the checksum list in a temporary PKGBUILD and leaves the original untouched.
+
+- Disabling NVIDIA skips its download and removes its final checksum from the temporary copy.
+- Both bundled AutoFDO profiles stay in the source list. Release checksums do not cover custom local AutoFDO or Propeller profiles.
+- If a manual update removed the NVIDIA checksum, restore the complete release checksums before enabling NVIDIA again.
+- Enabling `updpkgsums` saves your preference with the other build options. Each build asks for confirmation. Regenerated checksums apply only to the temporary recipe.
+
+### Testing the configurator
+
+Run `python3 -m unittest -v` from the project root with Python 3 and Bash. The offline tests use temporary directories and mock the package manager. They exercise both recipes without downloading sources or compiling a kernel.
 
 ## Installing and booting
 
-After a successful build, inspect the package paths reported by the configurator or run `makepkg --packagelist` in the selected kernel directory. Install the desired kernel and matching headers using `sudo pacman -U` with their actual package filenames. Include the matching NVIDIA open module package if you selected it and need it. The optional debug package is not required for normal use or AutoFDO profiling.
+After a successful TUI build, use the reported package paths. For manual builds run `makepkg --packagelist` in the selected kernel directory. Install the desired kernel and matching headers using `sudo pacman -U` with their actual package filenames. Include the matching NVIDIA open module package if you selected it and need it. The optional debug package is not required for normal use or AutoFDO profiling.
 
 Ensure your initramfs and bootloader entries are correctly configured for the new kernel. Keep an existing working kernel and boot entry available. Reboot into the new kernel and check `uname -r`.
 
@@ -267,7 +298,7 @@ For the equivalent manual profiling build, use:
 : "${_build_debug:=no}"
 ```
 
-The empty profile name is intentional. Profiling builds enable full, non-split DWARF5 debug information independently of the optional `-dbg` package. The PKGBUILD copies the actual `vmlinux.unstripped` build artifact into the package directory before packaging; it does not substitute the ordinary `vmlinux`. The export survives `makepkg -scC` and is ignored by Git. It can exceed 1 GiB, so allow additional disk space.
+The empty profile name adds `-profile` to the kernel package name, for example `linux-hC-rc-profile`. Profiling builds enable full, non-split DWARF5 debug information independently of the optional `-dbg` package. The PKGBUILD copies the actual `vmlinux.unstripped` build artifact into the package directory before packaging; it does not substitute the ordinary `vmlinux`. The export survives `makepkg -scC` and is ignored by Git. It can exceed 1 GiB, so allow additional disk space.
 
 Other build modes neither export nor delete this file. An older export may remain, so always use the ELF from the exact kernel build being profiled. The export is replaced only after a successful copy. The configurator discovers local `.afdo` files dynamically; only Development and Balanced are bundled.
 
