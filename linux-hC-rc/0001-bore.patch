@@ -1,4 +1,4 @@
-From 4eb5154b11f32a547d703988b7fa536d9534bcfa Mon Sep 17 00:00:00 2001
+From b9f0286069d982d06361893cdff6bcd801f55b67 Mon Sep 17 00:00:00 2001
 From: Masahito S <firelzrd@gmail.com>
 Date: Fri, 6 Nov 2026 07:24:07 +0900
 Subject: [PATCH] linux7.4-rc1-bore-7.0.1
@@ -23,7 +23,7 @@ Subject: [PATCH] linux7.4-rc1-bore-7.0.1
  create mode 100644 kernel/sched/bore.c
 
 diff --git a/include/linux/sched.h b/include/linux/sched.h
-index e4f6323d78555..f0c9d1cc573bc 100644
+index adde12445b41d..8bbee4a0b260f 100644
 --- a/include/linux/sched.h
 +++ b/include/linux/sched.h
 @@ -833,6 +833,32 @@ struct task_ipi_mask {
@@ -209,7 +209,7 @@ index d5e7bc2af804a..8bec67f213d40 100644
  	}
  	list_del_rcu(&p->thread_node);
 diff --git a/kernel/fork.c b/kernel/fork.c
-index 5efceb8d58a78..3bcaaecf7ebe4 100644
+index 19c2cf8dd9ee1..8a8e4e2d83368 100644
 --- a/kernel/fork.c
 +++ b/kernel/fork.c
 @@ -120,6 +120,10 @@
@@ -223,7 +223,7 @@ index 5efceb8d58a78..3bcaaecf7ebe4 100644
  #include <trace/events/sched.h>
  
  #define CREATE_TRACE_POINTS
-@@ -2469,6 +2473,11 @@ __latent_entropy struct task_struct *copy_process(
+@@ -2460,6 +2464,11 @@ __latent_entropy struct task_struct *copy_process(
  	p->start_time = ktime_get_ns();
  	p->start_boottime = ktime_get_boottime_ns();
  
@@ -235,7 +235,7 @@ index 5efceb8d58a78..3bcaaecf7ebe4 100644
  	/*
  	 * Make it visible to the rest of the system, but dont wake it up yet.
  	 * Need tasklist lock for parent etc handling!
-@@ -2560,7 +2569,11 @@ __latent_entropy struct task_struct *copy_process(
+@@ -2551,7 +2560,11 @@ __latent_entropy struct task_struct *copy_process(
  							 p->real_parent->signal->is_child_subreaper;
  			if (clone_flags & CLONE_AUTOREAP)
  				p->signal->autoreap = 1;
@@ -845,7 +845,7 @@ index e2cf3b08d4e95..aad22593027a5 100644
  
  #ifdef CONFIG_CGROUP_CPUACCT
 diff --git a/kernel/sched/core.c b/kernel/sched/core.c
-index 515b9d0353ce9..4246e75aa7da4 100644
+index 4a67385170377..8efff209c4769 100644
 --- a/kernel/sched/core.c
 +++ b/kernel/sched/core.c
 @@ -99,6 +99,10 @@
@@ -859,7 +859,7 @@ index 515b9d0353ce9..4246e75aa7da4 100644
  EXPORT_TRACEPOINT_SYMBOL_GPL(ipi_send_cpu);
  EXPORT_TRACEPOINT_SYMBOL_GPL(ipi_send_cpumask);
  
-@@ -1536,7 +1540,11 @@ int tg_nop(struct task_group *tg, void *data)
+@@ -1564,7 +1568,11 @@ int tg_nop(struct task_group *tg, void *data)
  
  void set_load_weight(struct task_struct *p, bool update_load)
  {
@@ -871,7 +871,7 @@ index 515b9d0353ce9..4246e75aa7da4 100644
  	struct load_weight lw;
  
  	if (task_has_idle_policy(p)) {
-@@ -8928,6 +8936,10 @@ void __init sched_init(void)
+@@ -8970,6 +8978,10 @@ void __init sched_init(void)
  	BUG_ON(!sched_class_above(&ext_sched_class, &idle_sched_class));
  #endif
  
@@ -989,7 +989,7 @@ index dcf9b1daf3d06..22c6193634d09 100644
  	P(se.avg.runnable_sum);
  	P(se.avg.util_sum);
 diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
-index da0d9e19c4577..eee3dec41e5f9 100644
+index 08f2cec56e9e6..650a747c876bc 100644
 --- a/kernel/sched/fair.c
 +++ b/kernel/sched/fair.c
 @@ -61,6 +61,10 @@
@@ -1254,12 +1254,12 @@ index da0d9e19c4577..eee3dec41e5f9 100644
  }
  
  static void
--requeue_delayed_entity(struct cfs_rq *cfs_rq, struct sched_entity *se)
-+requeue_delayed_entity(struct cfs_rq *cfs_rq, struct sched_entity *se, int flags)
+-requeue_delayed_task(struct cfs_rq *cfs_rq, struct sched_entity *se)
++requeue_delayed_task(struct cfs_rq *cfs_rq, struct sched_entity *se, int flags)
  {
  	/*
  	 * se->sched_delayed should imply: se->on_rq == 1.
-@@ -8087,7 +8208,13 @@ requeue_delayed_entity(struct cfs_rq *cfs_rq, struct sched_entity *se)
+@@ -8087,7 +8208,13 @@ requeue_delayed_task(struct cfs_rq *cfs_rq, struct sched_entity *se)
  		cfs_rq->h_nr_queued--;
  		if (se != cfs_rq->curr)
  			__dequeue_entity(cfs_rq, se);
@@ -1278,8 +1278,8 @@ index da0d9e19c4577..eee3dec41e5f9 100644
  	update_curr_eevdf(cfs_rq);
  
  	if (flags & ENQUEUE_DELAYED) {
--		requeue_delayed_entity(cfs_rq, se);
-+		requeue_delayed_entity(cfs_rq, se, flags);
+-		requeue_delayed_task(cfs_rq, se);
++		requeue_delayed_task(cfs_rq, se, flags);
  		return;
  	}
  
@@ -1352,7 +1352,7 @@ index da0d9e19c4577..eee3dec41e5f9 100644
  	/*
  	 * Tell update_rq_clock() that we've just updated,
  	 * so we don't do microscopic update in schedule()
-@@ -15517,6 +15682,9 @@ static void switched_to_fair(struct rq *rq, struct task_struct *p)
+@@ -15515,6 +15680,9 @@ static void switched_to_fair(struct rq *rq, struct task_struct *p)
  	WARN_ON_ONCE(p->se.sched_delayed);
  
  	attach_task_cfs_rq(p);
@@ -1363,10 +1363,10 @@ index da0d9e19c4577..eee3dec41e5f9 100644
  	set_task_max_allowed_capacity(p);
  
 diff --git a/kernel/sched/sched.h b/kernel/sched/sched.h
-index a4e6696e3a516..831c3056031a0 100644
+index 2810ea9176bad..794ecded5e5e1 100644
 --- a/kernel/sched/sched.h
 +++ b/kernel/sched/sched.h
-@@ -2351,7 +2351,11 @@ extern int group_balance_cpu(struct sched_group *sg);
+@@ -2366,7 +2366,11 @@ extern int group_balance_cpu(struct sched_group *sg);
  extern void update_sched_domain_debugfs(void);
  extern void dirty_sched_domain_sysctl(int cpu);
  
@@ -1378,7 +1378,7 @@ index a4e6696e3a516..831c3056031a0 100644
  
  static inline const struct cpumask *task_user_cpus(struct task_struct *p)
  {
-@@ -3240,7 +3244,12 @@ static inline void __attach_tasks(struct rq *rq, struct list_head *tasks)
+@@ -3255,7 +3259,12 @@ static inline void __attach_tasks(struct rq *rq, struct list_head *tasks)
  extern __read_mostly unsigned int sysctl_sched_nr_migrate;
  extern __read_mostly unsigned int sysctl_sched_migration_cost;
  
