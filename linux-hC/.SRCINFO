@@ -1,6 +1,6 @@
 pkgbase = linux-hC
 	pkgdesc = Linux BORE + LTO + ZEN/Cachy/Clear Tweaks + Custom set of build flags Clang built hC-kernel
-	pkgver = 7.3.8
+	pkgver = 7.3.9
 	pkgrel = 1
 	url = https://github.com/hellsgod/linux-hC
 	arch = x86_64
@@ -25,7 +25,7 @@ pkgbase = linux-hC
 	options = !strip
 	options = !debug
 	options = !lto
-	source = https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz
+	source = https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz
 	source = config
 	source = base.patch
 	source = cambyses.patch
@@ -38,7 +38,7 @@ pkgbase = linux-hC
 	source = https://raw.githubusercontent.com/cachyos/kernel-patches/master/7.3/sched/0001-bore.patch
 	source = hC-balanced.afdo
 	source = nvidia-open-620.85.02.tar.gz::https://github.com/NVIDIA/open-gpu-kernel-modules/archive/refs/tags/620.85.02.tar.gz
-	b2sums = 5873e9fbacb6f5e5e8fbea280bd0372bc3b4dfd532716ec64910fda23191e7890e9b63e7da2eb9349211e3bf8f7e33a55f5385c6febd389a78b49498e00971ad
+	b2sums = bbf6ef24a9c9b334dc8d2c8cbc58c804ba03a1dd925de5d8c23e9e7cc40d48496269da3b668b8e2be6d9ea92100d55e14c5feaa5ef81b4da6ff2cf6c9630a324
 	b2sums = 8d9aeb4a99938946ffd9cc51f2cf02dbf91aef8a408f215a23659a3b581b7ea99302927bf35d3956102c50a79f69680f2350665085b78c16eacc48cee9239e51
 	b2sums = bc3b327e463f428eb6958f4f971e7b8d87dd0adbcade4e60085ddf4fa85a411d2b1658aa1dc3a4dd2fb585fd8403a071720a5e26f2160be3dd97caba69805fec
 	b2sums = 934d3a426a63b411e0e0f3b422d58a6cd455495a8f82a8402bd4bfecf8b089381ab96d08ebc66356a0f7f13bfacd57088743072ee3eb75ecb8cfde56baa06e05
@@ -87,7 +87,7 @@ pkgname = linux-hC-headers
 pkgname = linux-hC-nvidia-open
 	pkgdesc = nvidia open modules of 620.85.02 driver for the linux-hC kernel
 	license = MIT AND GPL-2.0-only
-	depends = linux-hC=7.3.8-1
+	depends = linux-hC=7.3.9-1
 	depends = nvidia-utils=620.85.02
 	depends = libglvnd
 	provides = NVIDIA-MODULE

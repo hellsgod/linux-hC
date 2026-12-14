@@ -232,7 +232,7 @@ fi
 
 pkgbase="linux-$_pkgsuffix"
 _major=7.3
-_minor=8
+_minor=9
 #_minorc=$((_minor+1))
 #_rcver=rc8
 pkgver=${_major}.${_minor}
@@ -862,7 +862,7 @@ done
 
 
 # Standard makepkg checksums; refresh with updpkgsums.
-b2sums=('5873e9fbacb6f5e5e8fbea280bd0372bc3b4dfd532716ec64910fda23191e7890e9b63e7da2eb9349211e3bf8f7e33a55f5385c6febd389a78b49498e00971ad'
+b2sums=('bbf6ef24a9c9b334dc8d2c8cbc58c804ba03a1dd925de5d8c23e9e7cc40d48496269da3b668b8e2be6d9ea92100d55e14c5feaa5ef81b4da6ff2cf6c9630a324'
         '8d9aeb4a99938946ffd9cc51f2cf02dbf91aef8a408f215a23659a3b581b7ea99302927bf35d3956102c50a79f69680f2350665085b78c16eacc48cee9239e51'
         'bc3b327e463f428eb6958f4f971e7b8d87dd0adbcade4e60085ddf4fa85a411d2b1658aa1dc3a4dd2fb585fd8403a071720a5e26f2160be3dd97caba69805fec'
         '934d3a426a63b411e0e0f3b422d58a6cd455495a8f82a8402bd4bfecf8b089381ab96d08ebc66356a0f7f13bfacd57088743072ee3eb75ecb8cfde56baa06e05'
