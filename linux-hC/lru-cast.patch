@@ -1,7 +1,7 @@
-From 0c6898f95b8b5e408f90aeb7f77308fa051801f0 Mon Sep 17 00:00:00 2001
+From 3a9a40e743c309102f7b029febe800d8fb038d9e Mon Sep 17 00:00:00 2001
 From: Masahito S <firelzrd@gmail.com>
-Date: Tue, 22 Dec 2026 23:15:40 +0900
-Subject: [PATCH] 7.4-rc7-lru_cast-v0.3.1
+Date: Wed, 23 Dec 2026 07:41:45 +0900
+Subject: [PATCH] 7.4-rc7-lru_cast-v0.3.2
 
 ---
  include/linux/lru_cast.h           | 489 ++++++++++++++
@@ -31,7 +31,7 @@ Subject: [PATCH] 7.4-rc7-lru_cast-v0.3.1
  mm/lru_cast/core/inl.h             | 132 ++++
  mm/lru_cast/core/key.c             | 151 +++++
  mm/lru_cast/core/prefetch.c        |  76 +++
- mm/lru_cast/core/prefetch.h        |  60 ++
+ mm/lru_cast/core/prefetch.h        |  83 +++
  mm/lru_cast/core/state.c           | 306 +++++++++
  mm/lru_cast/core/store.c           | 197 ++++++
  mm/lru_cast/core/store.h           |  25 +
@@ -88,7 +88,7 @@ Subject: [PATCH] 7.4-rc7-lru_cast-v0.3.1
  mm/swap.h                          |  18 +
  mm/vmscan.c                        | 317 ++++++++-
  mm/workingset.c                    |  27 +
- 84 files changed, 10068 insertions(+), 27 deletions(-)
+ 84 files changed, 10091 insertions(+), 27 deletions(-)
  create mode 100644 include/linux/lru_cast.h
  create mode 100644 mm/lru_cast/Makefile
  create mode 100755 mm/lru_cast/check-layers.sh
@@ -2828,10 +2828,10 @@ index 0000000000..1f7064ac8f
 +}
 diff --git a/mm/lru_cast/core/prefetch.h b/mm/lru_cast/core/prefetch.h
 new file mode 100644
-index 0000000000..a3c067a782
+index 0000000000..1b2242fb63
 --- /dev/null
 +++ b/mm/lru_cast/core/prefetch.h
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,83 @@
 +/* SPDX-License-Identifier: GPL-2.0 */
 +/*
 + * CAST -- software prefetch in two stages, as Marie's.
@@ -2851,7 +2851,8 @@ index 0000000000..a3c067a782
 + *
 + * The kernel's prefetch() is PREFETCHNTA on x86, which bypasses L3 and
 + * is gone from L1 soon: wrong for the long leg. __builtin_prefetch() with
-+ * locality 1 and 3 gives the two hints where the architecture has them.
++ * locality 1 and 3 asks for the two hints, but clang drops it in a kernel
++ * built without SSE, so x86-64 issues the instructions itself.
 + *
 + * How far is set at boot by the CPU (lru_cast_prefetch_init()), and may
 + * be set by hand (sysfs prefetch; 0 0 turns it off). A prefetch never
@@ -2871,6 +2872,28 @@ index 0000000000..a3c067a782
 +void lru_cast_prefetch_init(void);
 +int lru_cast_prefetch_set(unsigned int l3, unsigned int l1);
 +
++#ifdef CONFIG_X86_64
++static __always_inline void lru_cast_prefetch_l1(const void *addr)
++{
++	asm volatile("prefetcht0 %0" : : "m" (*(const char *)addr));
++}
++
++static __always_inline void lru_cast_prefetch_l3(const void *addr)
++{
++	asm volatile("prefetcht2 %0" : : "m" (*(const char *)addr));
++}
++#else
++static __always_inline void lru_cast_prefetch_l1(const void *addr)
++{
++	__builtin_prefetch(addr, 0, 3);
++}
++
++static __always_inline void lru_cast_prefetch_l3(const void *addr)
++{
++	__builtin_prefetch(addr, 0, 1);
++}
++#endif
++
 +/* the frame @pfn's struct page and state word, pulled toward L1 (@l1) or L3 */
 +static __always_inline void lru_cast_prefetch_frame(unsigned long pfn, bool l1)
 +{
@@ -2878,16 +2901,16 @@ index 0000000000..a3c067a782
 +
 +	if (l1) {
 +#ifdef CONFIG_SPARSEMEM_VMEMMAP		/* pfn_to_page() is arithmetic, for any pfn */
-+		__builtin_prefetch(pfn_to_page(pfn), 0, 3);
++		lru_cast_prefetch_l1(pfn_to_page(pfn));
 +#endif
 +		if (states)
-+			__builtin_prefetch(states + pfn, 0, 3);
++			lru_cast_prefetch_l1(states + pfn);
 +	} else {
 +#ifdef CONFIG_SPARSEMEM_VMEMMAP
-+		__builtin_prefetch(pfn_to_page(pfn), 0, 1);
++		lru_cast_prefetch_l3(pfn_to_page(pfn));
 +#endif
 +		if (states)
-+			__builtin_prefetch(states + pfn, 0, 1);
++			lru_cast_prefetch_l3(states + pfn);
 +	}
 +}
 +
@@ -8813,7 +8836,7 @@ index 0000000000..ac9d33c024
 +#endif /* _MM_LRU_CAST_TUNE_WSHARE_H */
 diff --git a/mm/lru_cast/version.h b/mm/lru_cast/version.h
 new file mode 100644
-index 0000000000..194582434b
+index 0000000000..9c82616025
 --- /dev/null
 +++ b/mm/lru_cast/version.h
 @@ -0,0 +1,15 @@
@@ -8829,7 +8852,7 @@ index 0000000000..194582434b
 +#define LRU_CAST_PROGNAME	"lru_cast"
 +#define LRU_CAST_AUTHOR	"Masahito Suzuki"
 +
-+#define LRU_CAST_VERSION	"0.3.1"
++#define LRU_CAST_VERSION	"0.3.2"
 +
 +#endif /* _MM_LRU_CAST_VERSION_H */
 diff --git a/mm/lru_cast/walk/bloom.c b/mm/lru_cast/walk/bloom.c
