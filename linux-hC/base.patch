@@ -1,5 +1,5 @@
 diff --git a/Documentation/admin-guide/kernel-parameters.txt b/Documentation/admin-guide/kernel-parameters.txt
-index dce9b8f3ae980..5fd525e5fdcc2 100644
+index 62868c7461439..22d6e4b4f3222 100644
 --- a/Documentation/admin-guide/kernel-parameters.txt
 +++ b/Documentation/admin-guide/kernel-parameters.txt
 @@ -2522,6 +2522,9 @@ Kernel parameters
@@ -85,7 +85,7 @@ index 6e7a366f07984..298f4ad64b221 100644
  	bool "Generic x86 support"
  	depends on X86_32
 diff --git a/arch/x86/Makefile b/arch/x86/Makefile
-index 83b07961b850e..086fdbb717cf3 100644
+index 873ad2f79b934..1a8ff635b17eb 100644
 --- a/arch/x86/Makefile
 +++ b/arch/x86/Makefile
 @@ -168,10 +168,22 @@ ifdef CONFIG_X86_NATIVE_CPU
@@ -542,7 +542,7 @@ index bf7f8f47548d3..9b68953ae10c5 100644
  	mm->end_data = end_data;
  	mm->start_stack = bprm->p;
 diff --git a/fs/dcache.c b/fs/dcache.c
-index ba17f49f8a636..41aa60aea0db5 100644
+index b734ce65e6377..15455352901af 100644
 --- a/fs/dcache.c
 +++ b/fs/dcache.c
 @@ -76,8 +76,8 @@
@@ -710,7 +710,7 @@ index f147803450513..55095a98446ee 100644
  
  static __init_or_module void
 diff --git a/kernel/fork.c b/kernel/fork.c
-index d55a7d21a8fb2..b5343550e41f8 100644
+index c5b19b862063e..1b4dc6c233965 100644
 --- a/kernel/fork.c
 +++ b/kernel/fork.c
 @@ -127,6 +127,12 @@
@@ -726,7 +726,7 @@ index d55a7d21a8fb2..b5343550e41f8 100644
  /*
   * Minimum number of threads to boot the kernel
   */
-@@ -2128,6 +2134,11 @@ __latent_entropy struct task_struct *copy_process(
+@@ -2112,6 +2118,11 @@ __latent_entropy struct task_struct *copy_process(
  			return ERR_PTR(-EPERM);
  	}
  
@@ -738,7 +738,7 @@ index d55a7d21a8fb2..b5343550e41f8 100644
  	/*
  	 * Force any signals received before this point to be delivered
  	 * before the fork happens.  Collect up signals sent to multiple
-@@ -3229,6 +3240,10 @@ static int check_unshare_flags(unsigned long unshare_flags)
+@@ -3219,6 +3230,10 @@ static int check_unshare_flags(unsigned long unshare_flags)
  		if (!current_is_single_threaded())
  			return -EINVAL;
  	}
@@ -749,7 +749,7 @@ index d55a7d21a8fb2..b5343550e41f8 100644
  
  	return 0;
  }
-@@ -3418,6 +3433,15 @@ static const struct ctl_table fork_sysctl_table[] = {
+@@ -3408,6 +3423,15 @@ static const struct ctl_table fork_sysctl_table[] = {
  		.mode		= 0644,
  		.proc_handler	= sysctl_max_threads,
  	},
@@ -892,7 +892,7 @@ index ae5d21bae7bc0..51c27b8ff8033 100644
  	wake_up_process(t); /* get to TASK_INTERRUPTIBLE quickly. */
  }
 diff --git a/kernel/sched/core.c b/kernel/sched/core.c
-index 8f5e15af3c4e1..0c45a9e497c5d 100644
+index 4fa1c4b37a67d..47a025394ea3e 100644
 --- a/kernel/sched/core.c
 +++ b/kernel/sched/core.c
 @@ -701,7 +701,7 @@ void raw_spin_rq_lock_nested(struct rq *rq, int subclass)
@@ -913,7 +913,7 @@ index 8f5e15af3c4e1..0c45a9e497c5d 100644
  		return;
  	rq->clock += delta;
  
-@@ -6336,7 +6336,7 @@ pick_next_task(struct rq *rq, struct rq_flags *rf)
+@@ -6332,7 +6332,7 @@ pick_next_task(struct rq *rq, struct rq_flags *rf)
  	struct rq *rq_i;
  	bool need_sync = false;
  
@@ -922,7 +922,7 @@ index 8f5e15af3c4e1..0c45a9e497c5d 100644
  		return __pick_next_task(rq, rf);
  
  	cpu = cpu_of(rq);
-@@ -7913,7 +7913,7 @@ void rt_mutex_setprio(struct task_struct *p, struct task_struct *pi_task)
+@@ -7909,7 +7909,7 @@ void rt_mutex_setprio(struct task_struct *p, struct task_struct *pi_task)
  #if !defined(CONFIG_PREEMPTION)
  int __sched __cond_resched(void)
  {
@@ -931,7 +931,7 @@ index 8f5e15af3c4e1..0c45a9e497c5d 100644
  		preempt_schedule_common();
  		return 1;
  	}
-@@ -9499,7 +9499,7 @@ void sched_release_group(struct task_group *tg)
+@@ -9495,7 +9495,7 @@ void sched_release_group(struct task_group *tg)
  	spin_unlock_irqrestore(&task_group_lock, flags);
  }
  
@@ -940,7 +940,7 @@ index 8f5e15af3c4e1..0c45a9e497c5d 100644
  {
  	struct task_group *tg;
  
-@@ -9511,8 +9511,13 @@ static void sched_change_group(struct task_struct *tsk)
+@@ -9507,8 +9507,13 @@ static void sched_change_group(struct task_struct *tsk)
  	tg = container_of(task_css_check(tsk, cpu_cgrp_id, true),
  			  struct task_group, css);
  	tg = autogroup_task_group(tsk, tg);
@@ -955,7 +955,7 @@ index 8f5e15af3c4e1..0c45a9e497c5d 100644
  #ifdef CONFIG_FAIR_GROUP_SCHED
  	if (tsk->sched_class->task_change_group)
  		tsk->sched_class->task_change_group(tsk);
-@@ -9521,6 +9526,18 @@ static void sched_change_group(struct task_struct *tsk)
+@@ -9517,6 +9522,18 @@ static void sched_change_group(struct task_struct *tsk)
  		set_task_rq(tsk, task_cpu(tsk));
  }
  
@@ -974,7 +974,7 @@ index 8f5e15af3c4e1..0c45a9e497c5d 100644
  /*
   * Change task's runqueue when it moves between groups.
   *
-@@ -9530,16 +9547,21 @@ static void sched_change_group(struct task_struct *tsk)
+@@ -9526,16 +9543,21 @@ static void sched_change_group(struct task_struct *tsk)
   */
  void sched_move_task(struct task_struct *tsk, bool for_autogroup)
  {
@@ -999,10 +999,10 @@ index 8f5e15af3c4e1..0c45a9e497c5d 100644
  			scx_cgroup_move_task(tsk);
  		if (scope->running)
 diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
-index 8a55571b9719d..c2bd7f455b45f 100644
+index 96e6a3b1b38ca..e14ca7a5fbd46 100644
 --- a/kernel/sched/fair.c
 +++ b/kernel/sched/fair.c
-@@ -14931,7 +14931,7 @@ static int sched_balance_newidle(struct rq *this_rq, struct rq_flags *rf)
+@@ -14932,7 +14932,7 @@ static int sched_balance_newidle(struct rq *this_rq, struct rq_flags *rf)
  
  		update_next_balance(sd, &next_balance);
  
@@ -1070,7 +1070,7 @@ index f1b2060eb2016..26f047352499a 100644
  static int __read_mostly sysctl_compact_memory;
  
 diff --git a/mm/huge_memory.c b/mm/huge_memory.c
-index d065b26a94dfa..4146984053b21 100644
+index 52a5f85820538..1d0504e9618e7 100644
 --- a/mm/huge_memory.c
 +++ b/mm/huge_memory.c
 @@ -65,7 +65,11 @@ unsigned long transparent_hugepage_flags __read_mostly =
@@ -1154,10 +1154,10 @@ index a44cdbb305690..a602553da4397 100644
  static void lru_gen_age_node(struct pglist_data *pgdat, struct scan_control *sc)
  {
 diff --git a/net/ipv4/inet_connection_sock.c b/net/ipv4/inet_connection_sock.c
-index aa0678a1823d9..2edcbc1d9c94d 100644
+index 1404f2132e84c..890d90cc359ab 100644
 --- a/net/ipv4/inet_connection_sock.c
 +++ b/net/ipv4/inet_connection_sock.c
-@@ -630,7 +630,7 @@ static int inet_csk_wait_for_connect(struct sock *sk, long timeo)
+@@ -633,7 +633,7 @@ static int inet_csk_wait_for_connect(struct sock *sk, long timeo)
  	 * having to remove and re-insert us on the wait queue.
  	 */
  	for (;;) {
