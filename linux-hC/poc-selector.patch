@@ -1,28 +1,28 @@
-From 7f01124ab997222b8b48e159ec5905ac0a59861f Mon Sep 17 00:00:00 2001
+From cf8d0a289f54aff23a2fd0013d741f3ca3820c8e Mon Sep 17 00:00:00 2001
 From: Masahito S <firelzrd@gmail.com>
-Date: Tue, 1 Dec 2026 18:48:25 +0900
-Subject: [PATCH] 7.4-rc5-poc-selector-v3.0.2
+Date: Thu, 24 Dec 2026 16:07:55 +0900
+Subject: [PATCH] 7.4-rc7-poc-selector-v3.1.0
 
 ---
  include/linux/sched.h          |   23 +
- include/linux/sched/topology.h |   31 +
+ include/linux/sched/topology.h |   35 +
  init/Kconfig                   |   13 +
  kernel/sched/core.c            |    7 +
  kernel/sched/ext/ext.c         |    7 +
- kernel/sched/fair.c            |  193 ++-
+ kernel/sched/fair.c            |  231 ++-
  kernel/sched/idle.c            |   10 +
- kernel/sched/poc_selector.c    | 2247 ++++++++++++++++++++++++++++++++
- kernel/sched/poc_selector.h    |  160 +++
+ kernel/sched/poc_selector.c    | 2403 ++++++++++++++++++++++++++++++++
+ kernel/sched/poc_selector.h    |  203 +++
  kernel/sched/poc_sync.h        |  140 ++
- kernel/sched/sched.h           |    7 +
+ kernel/sched/sched.h           |    8 +
  kernel/sched/topology.c        |    3 +
- 12 files changed, 2799 insertions(+), 42 deletions(-)
+ 12 files changed, 3041 insertions(+), 42 deletions(-)
  create mode 100644 kernel/sched/poc_selector.c
  create mode 100644 kernel/sched/poc_selector.h
  create mode 100644 kernel/sched/poc_sync.h
 
 diff --git a/include/linux/sched.h b/include/linux/sched.h
-index e4f6323d78..53c47d6722 100644
+index adde12445b..52c17ba57b 100644
 --- a/include/linux/sched.h
 +++ b/include/linux/sched.h
 @@ -815,6 +815,26 @@ struct wake_q_node {
@@ -63,10 +63,10 @@ index e4f6323d78..53c47d6722 100644
  	struct sched_dl_entity		dl;
  	struct sched_dl_entity		*dl_server;
 diff --git a/include/linux/sched/topology.h b/include/linux/sched/topology.h
-index f96812d71c..c133438e58 100644
+index f96812d71c..ef0f6f60da 100644
 --- a/include/linux/sched/topology.h
 +++ b/include/linux/sched/topology.h
-@@ -86,6 +86,37 @@ struct sched_domain_shared {
+@@ -86,6 +86,41 @@ struct sched_domain_shared {
  	unsigned long	util_avg;
  	unsigned long	capacity;
  #endif
@@ -91,6 +91,10 @@ index f96812d71c..c133438e58 100644
 +	 */
 +	atomic64_t	poc_busy_mask ____cacheline_aligned;
 +	atomic64_t	poc_pending ____cacheline_aligned;	/* one bit per LLC CPU */
++	union {
++		u8	poc_load[64];
++		__le64	poc_load_word[8];
++	} ____cacheline_aligned;
 +
 +	/*
 +	 * Read-only lookup tables (written once at init).
@@ -129,10 +133,10 @@ index c8a7cfa60a..a1c4a449aa 100644
  	bool "Kernel->user space relay support (formerly relayfs)"
  	select IRQ_WORK
 diff --git a/kernel/sched/core.c b/kernel/sched/core.c
-index 8f5e15af3c..320d562a4c 100644
+index 514c4b5290..55729ba5d8 100644
 --- a/kernel/sched/core.c
 +++ b/kernel/sched/core.c
-@@ -4675,6 +4675,10 @@ static void __sched_fork(u64 clone_flags, struct task_struct *p)
+@@ -4666,6 +4666,10 @@ static void __sched_fork(u64 clone_flags, struct task_struct *p)
  	p->se.vlag			= 0;
  	p->se.rel_deadline		= 0;
  	INIT_LIST_HEAD(&p->se.group_node);
@@ -143,7 +147,7 @@ index 8f5e15af3c..320d562a4c 100644
  
  	/* A delayed task cannot be in clone(). */
  	WARN_ON_ONCE(p->se.sched_delayed);
-@@ -7402,6 +7406,9 @@ static void __sched notrace __schedule(int sched_mode)
+@@ -7393,6 +7397,9 @@ static void __sched notrace __schedule(int sched_mode)
  		 * changes to task_struct made by pick_next_task().
  		 */
  		RCU_INIT_POINTER(rq->curr, next);
@@ -154,10 +158,10 @@ index 8f5e15af3c..320d562a4c 100644
  		/*
  		 * The membarrier system call requires each architecture
 diff --git a/kernel/sched/ext/ext.c b/kernel/sched/ext/ext.c
-index efa1d01d03..afd124d8e8 100644
+index 2fed78e692..a7674d0edf 100644
 --- a/kernel/sched/ext/ext.c
 +++ b/kernel/sched/ext/ext.c
-@@ -7722,6 +7722,9 @@ static void scx_root_disable(struct scx_sched *sch)
+@@ -7791,6 +7791,9 @@ static void scx_root_disable(struct scx_sched *sch)
  	mutex_unlock(&scx_enable_mutex);
  
  	WARN_ON_ONCE(scx_set_enable_state(SCX_DISABLED) != SCX_DISABLING);
@@ -167,7 +171,7 @@ index efa1d01d03..afd124d8e8 100644
  done:
  	scx_bypass(sch, false);
  }
-@@ -9060,6 +9063,10 @@ static void scx_root_enable_workfn(struct kthread_work *work)
+@@ -9129,6 +9132,10 @@ static void scx_root_enable_workfn(struct kthread_work *work)
  		}
  	}
  
@@ -179,10 +183,46 @@ index efa1d01d03..afd124d8e8 100644
  		sch->ops.name, scx_switched_all() ? "" : " (partial)");
  	kobject_uevent(&sch->kobj, KOBJ_ADD);
 diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
-index 8a55571b97..c05ed413e6 100644
+index 96e6a3b1b3..148f89152a 100644
 --- a/kernel/sched/fair.c
 +++ b/kernel/sched/fair.c
-@@ -1258,7 +1258,7 @@ static bool update_deadline(struct cfs_rq *cfs_rq, struct sched_entity *se)
+@@ -726,6 +726,35 @@ sum_w_vruntime_sub(struct cfs_rq *cfs_rq, struct sched_entity *se)
+ 	cfs_rq->sum_weight -= weight;
+ }
+ 
++#ifdef CONFIG_SCHED_POC_SELECTOR
++static inline unsigned long poc_task_weight(struct task_struct *p)
++{
++	return p->se.h_load.weight;
++}
++
++static inline unsigned long poc_rq_weight(struct rq *rq)
++{
++	struct cfs_rq *cfs_rq = &rq->cfs;
++	struct sched_entity *curr = cfs_rq->curr;
++	unsigned long weight = cfs_rq->sum_weight;
++
++#ifdef CONFIG_64BIT
++	weight <<= cfs_rq->sum_shift;
++#endif
++	if (curr && curr->on_rq)
++		weight += curr->h_load.weight;
++	return weight;
++}
++
++static __always_inline void poc_load_changed(struct rq *rq)
++{
++	if (static_branch_likely(&sched_poc_busy_steer))
++		poc_publish_load(rq, poc_rq_weight(rq));
++}
++#else
++static __always_inline void poc_load_changed(struct rq *rq) {}
++#endif
++
+ static inline
+ void update_zero_vruntime(struct cfs_rq *cfs_rq, s64 delta)
+ {
+@@ -1258,7 +1287,7 @@ static bool update_deadline(struct cfs_rq *cfs_rq, struct sched_entity *se)
  
  #include "pelt.h"
  
@@ -191,7 +231,31 @@ index 8a55571b97..c05ed413e6 100644
  static unsigned long task_h_load(struct task_struct *p);
  static unsigned long capacity_of(int cpu);
  
-@@ -8358,6 +8358,10 @@ static bool __dequeue_task(struct rq *rq, struct task_struct *p, int flags)
+@@ -4908,6 +4937,7 @@ static void reweight_eevdf(struct cfs_rq *cfs_rq, struct sched_entity *se,
+ 		if (!curr)
+ 			__enqueue_entity(cfs_rq, se);
+ 		cfs_rq->h_nr_queued++;
++		poc_load_changed(rq_of(cfs_rq));
+ 	}
+ }
+ 
+@@ -8209,6 +8239,7 @@ enqueue_task_fair(struct rq *rq, struct task_struct *p, int flags)
+ 		place_entity(cfs_rq, se, flags | ENQUEUE_QUEUED);
+ 		__enqueue_entity(cfs_rq, se);
+ 	}
++	poc_load_changed(rq);
+ 
+ 	if (!rq_h_nr_queued && rq->cfs.h_nr_queued)
+ 		dl_server_start(&rq->fair_server);
+@@ -8330,6 +8361,7 @@ static bool __dequeue_task(struct rq *rq, struct task_struct *p, int flags)
+ 	}
+ 	if (se != cfs_rq->curr)
+ 		__dequeue_entity(cfs_rq, se);
++	poc_load_changed(rq);
+ 
+ 	sub_nr_running(rq, 1);
+ 
+@@ -8358,6 +8390,10 @@ static bool __dequeue_task(struct rq *rq, struct task_struct *p, int flags)
  	return true;
  }
  
@@ -202,7 +266,7 @@ index 8a55571b97..c05ed413e6 100644
  /*
   * The dequeue_task method is called before nr_running is
   * decreased. We remove the task from the rbtree and
-@@ -8370,6 +8374,10 @@ static bool dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
+@@ -8370,6 +8406,10 @@ static bool dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
  		return true;
  	}
  
@@ -213,7 +277,7 @@ index 8a55571b97..c05ed413e6 100644
  	if (!p->se.sched_delayed)
  		util_est_dequeue(&rq->cfs, p);
  
-@@ -8818,6 +8826,33 @@ void __update_idle_core(struct rq *rq)
+@@ -8818,6 +8858,33 @@ void __update_idle_core(struct rq *rq)
  	rcu_read_unlock();
  }
  
@@ -247,7 +311,7 @@ index 8a55571b97..c05ed413e6 100644
  /*
   * Scan the entire LLC domain for idle cores; this dynamically switches off if
   * there are no idle cores left in the system; tracked through
-@@ -9145,16 +9180,57 @@ static inline bool asym_fits_cpu(unsigned long util,
+@@ -9145,16 +9212,57 @@ static inline bool asym_fits_cpu(unsigned long util,
  	return true;
  }
  
@@ -306,7 +370,7 @@ index 8a55571b97..c05ed413e6 100644
  	/*
  	 * On asymmetric system, update task utilization because we will check
  	 * that the task fits with CPU's capacity.
-@@ -9171,25 +9247,15 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
+@@ -9171,25 +9279,15 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
  	 */
  	lockdep_assert_irqs_disabled();
  
@@ -340,7 +404,7 @@ index 8a55571b97..c05ed413e6 100644
  
  	/*
  	 * Allow a per-cpu kthread to stack with the wakee if the
-@@ -9208,26 +9274,6 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
+@@ -9208,26 +9306,6 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
  		goto select_smt_priority;
  	}
  
@@ -367,7 +431,7 @@ index 8a55571b97..c05ed413e6 100644
  	/*
  	 * For asymmetric CPU capacity systems, our domain of interest is
  	 * sd_asym_cpucapacity rather than sd_llc.
-@@ -9256,6 +9302,50 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
+@@ -9256,6 +9334,50 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
  	if (!sd)
  		return target;
  
@@ -418,7 +482,7 @@ index 8a55571b97..c05ed413e6 100644
  	if (sched_smt_active()) {
  		has_idle_core = test_idle_cores(target);
  
-@@ -9274,6 +9364,9 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
+@@ -9274,6 +9396,9 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
  		goto select_smt_priority;
  	}
  
@@ -428,7 +492,7 @@ index 8a55571b97..c05ed413e6 100644
  	/*
  	 * For cluster machines which have lower sharing cache like L2 or
  	 * LLC Tag, we tend to find an idle CPU in the target's cluster
-@@ -9289,6 +9382,9 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
+@@ -9289,6 +9414,9 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
  		goto select_smt_priority;
  	}
  
@@ -438,7 +502,7 @@ index 8a55571b97..c05ed413e6 100644
  	return target;
  
  select_smt_priority:
-@@ -9975,8 +10071,13 @@ select_task_rq_fair(struct task_struct *p, int prev_cpu, int wake_flags)
+@@ -9975,8 +10103,13 @@ select_task_rq_fair(struct task_struct *p, int prev_cpu, int wake_flags)
  	}
  
  	/* Fast path */
@@ -454,7 +518,7 @@ index 8a55571b97..c05ed413e6 100644
  
  	return new_cpu;
  }
-@@ -10136,6 +10237,10 @@ static void wakeup_preempt_fair(struct rq *rq, struct task_struct *p, int wake_f
+@@ -10136,6 +10269,10 @@ static void wakeup_preempt_fair(struct rq *rq, struct task_struct *p, int wake_f
  	struct sched_entity *nse, *se = &donor->se, *pse = &p->se;
  	struct cfs_rq *cfs_rq = &rq->cfs;
  	int cse_is_idle, pse_is_idle;
@@ -465,7 +529,7 @@ index 8a55571b97..c05ed413e6 100644
  
  	/*
  	 * XXX Getting preempted by higher class, try and find idle CPU?
-@@ -10144,6 +10249,10 @@ static void wakeup_preempt_fair(struct rq *rq, struct task_struct *p, int wake_f
+@@ -10144,6 +10281,10 @@ static void wakeup_preempt_fair(struct rq *rq, struct task_struct *p, int wake_f
  	    donor->sched_class != &fair_sched_class)
  		return;
  
@@ -475,6 +539,19 @@ index 8a55571b97..c05ed413e6 100644
 +#endif
  	if (unlikely(se == pse))
  		return;
+ 
+@@ -10270,6 +10411,12 @@ static void wakeup_preempt_fair(struct rq *rq, struct task_struct *p, int wake_f
+ 	if (preempt_action == PREEMPT_WAKEUP_SHORT)
+ 		set_short_buddy(cfs_rq, pse);
+ 
++#ifdef CONFIG_SCHED_POC_SELECTOR
++	if (poc_outweighs(poc_task_weight(p), poc_task_weight(donor))) {
++		resched_curr(rq);
++		return;
++	}
++#endif
+ 	resched_curr_lazy(rq);
+ }
  
 diff --git a/kernel/sched/idle.c b/kernel/sched/idle.c
 index 717d566b08..3a4c823bdd 100644
@@ -506,10 +583,10 @@ index 717d566b08..3a4c823bdd 100644
  	 * be set, propagate it into PREEMPT_NEED_RESCHED.
 diff --git a/kernel/sched/poc_selector.c b/kernel/sched/poc_selector.c
 new file mode 100644
-index 0000000000..60e6cf95bc
+index 0000000000..0636d4afe3
 --- /dev/null
 +++ b/kernel/sched/poc_selector.c
-@@ -0,0 +1,2247 @@
+@@ -0,0 +1,2403 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Piece-Of-Cake (POC) CPU Selector
@@ -564,7 +641,7 @@ index 0000000000..60e6cf95bc
 +#define SCHED_POC_SELECTOR_AUTHOR   "Masahito Suzuki"
 +#define SCHED_POC_SELECTOR_PROGNAME "Piece-Of-Cake (POC) CPU Selector"
 +
-+#define SCHED_POC_SELECTOR_VERSION  "3.0.2"
++#define SCHED_POC_SELECTOR_VERSION  "3.1.0"
 +
 +/**************************************************************
 + * Static keys:
@@ -753,6 +830,8 @@ index 0000000000..60e6cf95bc
 +	POC_LV4T,		/* target's SMT sibling */
 +	POC_LV5,		/* idle CPU in L2 cluster */
 +	POC_LV6,		/* idle CPU across LLC (RR) */
++	POC_STEER,
++	POC_STEER_PUB,
 +	POC_FALLBACK,	/* POC returned -1, CFS fallback */
 +	POC_NR_LEVELS
 +};
@@ -767,6 +846,94 @@ index 0000000000..60e6cf95bc
 +{
 +	if (static_branch_unlikely(&sched_poc_count_enabled))
 +		__this_cpu_inc(poc_debug_cnt[lv]);
++}
++
++/**************************************************************
++ * Busy steering:
++ */
++
++DEFINE_STATIC_KEY_TRUE(sched_poc_busy_steer);
++
++static unsigned int sched_poc_busy_steer_margin __read_mostly = 3;
++
++static DEFINE_PER_CPU(u8, poc_steer_cursor);
++
++#define POC_BYTES_LSB	0x0101010101010101ULL
++#define POC_BYTES_MSB	0x8080808080808080ULL
++#define POC_BYTES_PACK	0x0102040810204080ULL
++
++void __poc_publish_load(struct rq *rq, u8 load)
++{
++	struct sched_domain_shared *sd_share;
++	int cpu = cpu_of(rq);
++
++	rq->poc_load = load;
++
++	guard(rcu)();
++	sd_share = rcu_dereference(per_cpu(sd_llc_shared, cpu));
++	if (sd_share && sd_share->poc_fast_eligible)
++		WRITE_ONCE(sd_share->poc_load[cpu - sd_share->poc_cpu_base], load);
++	poc_count(POC_STEER_PUB);
++}
++
++static __always_inline u64 poc_load_below(struct sched_domain_shared *sd_share,
++					  u8 limit)
++{
++	int words = DIV_ROUND_UP(fls64(sd_share->poc_llc_members), 8);
++	u64 limits = limit * POC_BYTES_LSB;
++	u64 mask = 0;
++
++	for (int i = 0; i < words; i++) {
++		u64 loads = le64_to_cpu(READ_ONCE(sd_share->poc_load_word[i]));
++		u64 below = ~((loads | POC_BYTES_MSB) - limits) & POC_BYTES_MSB;
++
++		mask |= (((below >> 7) * POC_BYTES_PACK) >> 56) << (i * 8);
++	}
++	return mask;
++}
++
++static noinline int __poc_busy_steer(struct task_struct *p, int target,
++				     struct sched_domain_shared *sd_share)
++{
++	int base = sd_share->poc_cpu_base;
++	u8 load = READ_ONCE(sd_share->poc_load[target - base]);
++	unsigned int margin = READ_ONCE(sched_poc_busy_steer_margin);
++	u64 weight = poc_task_weight(p);
++	unsigned int cursor;
++	u64 limit, mask;
++	int bit;
++
++	load = poc_load_level(poc_load_weight(load) + weight);
++	if (load < margin)
++		return -1;
++
++	limit = poc_load_weight(load - margin + 1);
++	if (limit <= weight)
++		return -1;
++
++	mask = poc_load_below(sd_share, poc_load_level(limit - weight)) &
++	       sd_share->poc_llc_members &
++	       poc_cpumask_to_u64(p->cpus_ptr, sd_share);
++	if (!mask)
++		return -1;
++
++	cursor = __this_cpu_read(poc_steer_cursor);
++	bit = (POC_CTZ64(ror64(mask, cursor)) + cursor) & 63;
++	__this_cpu_write(poc_steer_cursor, (bit + 1) & 63);
++
++	if (rt_or_dl_task(cpu_rq(base + bit)->curr))
++		return -1;
++
++	poc_count(POC_STEER);
++	return base + bit;
++}
++
++static __always_inline int poc_busy_steer(struct task_struct *p, int target,
++					  struct sched_domain_shared *sd_share)
++{
++	if (!static_branch_likely(&sched_poc_busy_steer))
++		return -1;
++	return __poc_busy_steer(p, target, sd_share);
 +}
 +
 +/**************************************************************
@@ -1783,6 +1950,8 @@ index 0000000000..60e6cf95bc
 +				 */
 +				cpu_rq(cpu_iter)->poc_busy_bit =
 +					idle_cpu(cpu_iter) ? 0ULL : (1ULL << bit);
++				sd->shared->poc_load[bit] =
++					READ_ONCE(cpu_rq(cpu_iter)->poc_load);
 +			}
 +		}
 +		sd->shared->poc_llc_members = members;
@@ -2274,6 +2443,45 @@ index 0000000000..60e6cf95bc
 +}
 +
 +
++static const unsigned int poc_load_max = POC_LOAD_MAX;
++
++static void poc_resync_load(void)
++{
++	int cpu;
++
++	for_each_online_cpu(cpu) {
++		struct rq *rq = cpu_rq(cpu);
++
++		guard(rq_lock_irqsave)(rq);
++		__poc_publish_load(rq, poc_load_level(poc_rq_weight(rq)));
++	}
++}
++
++static int sched_poc_busy_steer_handler(const struct ctl_table *table,
++					int write, void *buffer,
++					size_t *lenp, loff_t *ppos)
++{
++	unsigned int val = static_branch_likely(&sched_poc_busy_steer) ? 1 : 0;
++	struct ctl_table tmp = {
++		.data    = &val,
++		.maxlen  = sizeof(val),
++		.extra1  = SYSCTL_ZERO,
++		.extra2  = SYSCTL_ONE,
++	};
++	int ret = proc_douintvec_minmax(&tmp, write, buffer, lenp, ppos);
++
++	if (!ret && write) {
++		guard(cpus_read_lock)();
++		if (val) {
++			static_branch_enable_cpuslocked(&sched_poc_busy_steer);
++			poc_resync_load();
++		} else {
++			static_branch_disable_cpuslocked(&sched_poc_busy_steer);
++		}
++	}
++	return ret;
++}
++
 +static struct ctl_table sched_poc_sysctls[] = {
 +	{
 +		.procname	= "sched_poc_selector",
@@ -2324,6 +2532,22 @@ index 0000000000..60e6cf95bc
 +		.mode		= 0644,
 +		.proc_handler	= sched_poc_waker_yield_handler,
 +	},
++	{
++		.procname	= "sched_poc_busy_steer",
++		.data		= NULL,
++		.maxlen		= sizeof(unsigned int),
++		.mode		= 0644,
++		.proc_handler	= sched_poc_busy_steer_handler,
++	},
++	{
++		.procname	= "sched_poc_busy_steer_margin",
++		.data		= &sched_poc_busy_steer_margin,
++		.maxlen		= sizeof(unsigned int),
++		.mode		= 0644,
++		.proc_handler	= proc_douintvec_minmax,
++		.extra1		= SYSCTL_ONE,
++		.extra2		= (void *)&poc_load_max,
++	},
 +};
 +
 +static int __init sched_poc_sysctl_init(void)
@@ -2349,8 +2573,10 @@ index 0000000000..60e6cf95bc
 +{
 +	int cpu;
 +
-+	for_each_possible_cpu(cpu)
++	for_each_possible_cpu(cpu) {
 +		per_cpu(poc_rr_counter, cpu) = (u32)cpu;
++		per_cpu(poc_steer_cursor, cpu) = (cpu + 1) & 63;
++	}
 +	return 0;
 +}
 +early_initcall(sched_poc_rr_init);
@@ -2512,6 +2738,8 @@ index 0000000000..60e6cf95bc
 +DEFINE_POC_COUNT_ATTR(l4t, POC_LV4T);
 +DEFINE_POC_COUNT_ATTR(l5, POC_LV5);
 +DEFINE_POC_COUNT_ATTR(l6, POC_LV6);
++DEFINE_POC_COUNT_ATTR(steer, POC_STEER);
++DEFINE_POC_COUNT_ATTR(steer_publish, POC_STEER_PUB);
 +DEFINE_POC_COUNT_ATTR(fallback, POC_FALLBACK);
 +
 +static ssize_t poc_count_reset_store(struct kobject *kobj,
@@ -2544,6 +2772,8 @@ index 0000000000..60e6cf95bc
 +	&poc_count_l4t_attr.attr,
 +	&poc_count_l5_attr.attr,
 +	&poc_count_l6_attr.attr,
++	&poc_count_steer_attr.attr,
++	&poc_count_steer_publish_attr.attr,
 +	&poc_count_fallback_attr.attr,
 +	&poc_count_reset_attr.attr,
 +	NULL,
@@ -2672,6 +2902,9 @@ index 0000000000..60e6cf95bc
 +
 +		if (cpu != -1)
 +			return cpu;
++		cpu = poc_busy_steer(p, target, sd_share);
++		if (cpu >= 0)
++			return cpu;
 +	} else {
 +		/*
 +		 * poc_selector_active is off -- POC is either disabled by
@@ -2759,10 +2992,10 @@ index 0000000000..60e6cf95bc
 +#endif /* CONFIG_SCHED_POC_SELECTOR */
 diff --git a/kernel/sched/poc_selector.h b/kernel/sched/poc_selector.h
 new file mode 100644
-index 0000000000..0a87ee37dc
+index 0000000000..c866cfc6d8
 --- /dev/null
 +++ b/kernel/sched/poc_selector.h
-@@ -0,0 +1,160 @@
+@@ -0,0 +1,203 @@
 +/* SPDX-License-Identifier: GPL-2.0 */
 +/*
 + * Piece-Of-Cake (POC) CPU Selector: declarations and inline helpers shared
@@ -2792,6 +3025,49 @@ index 0000000000..0a87ee37dc
 +extern struct static_key_true sched_poc_packed;
 +extern void __set_cpu_idle_state_poc(int cpu, int state);
 +extern struct static_key_true sched_poc_waker_yield;
++extern struct static_key_true sched_poc_busy_steer;
++extern void __poc_publish_load(struct rq *rq, u8 load);
++
++#define POC_LOAD_FP	2
++#define POC_LOAD_MAX	127
++#define POC_PREEMPT_MARGIN	4
++
++static __always_inline u8 poc_load_level(u64 weight)
++{
++	int clz;
++	u32 level;
++
++	if (!weight)
++		return 0;
++	clz = __builtin_clzll(weight);
++	level = (64 - clz) << POC_LOAD_FP;
++	level |= (weight << clz) << 1 >> (64 - POC_LOAD_FP);
++	return min(level, POC_LOAD_MAX);
++}
++
++static __always_inline u64 poc_load_weight(u8 level)
++{
++	u64 frac = level & ((1 << POC_LOAD_FP) - 1);
++
++	return (((1 << POC_LOAD_FP) + frac) << (level >> POC_LOAD_FP)) >>
++	       (POC_LOAD_FP + 1);
++}
++
++static __always_inline bool poc_outweighs(u64 wakee, u64 curr)
++{
++	if (!static_branch_likely(&sched_poc_busy_steer))
++		return false;
++	return poc_load_level(wakee) >=
++	       poc_load_level(curr) + POC_PREEMPT_MARGIN;
++}
++
++static __always_inline void poc_publish_load(struct rq *rq, unsigned long weight)
++{
++	u8 load = poc_load_level(weight);
++
++	if (load != rq->poc_load)
++		__poc_publish_load(rq, load);
++}
 +
 +/*
 + * A pending sync wake is timed by how long its waker has been on a CPU since.
@@ -3070,22 +3346,23 @@ index 0000000000..14953d4dc0
 +	poc_sync_resolve(p, ran);
 +}
 diff --git a/kernel/sched/sched.h b/kernel/sched/sched.h
-index 804c703176..f94af488a4 100644
+index 804c703176..e1f89448d5 100644
 --- a/kernel/sched/sched.h
 +++ b/kernel/sched/sched.h
-@@ -1228,6 +1228,11 @@ struct rq {
+@@ -1228,6 +1228,12 @@ struct rq {
  	call_single_data_t	nohz_csd;
  #endif /* CONFIG_NO_HZ_COMMON */
  
 +#ifdef CONFIG_SCHED_POC_SELECTOR
 +	unsigned int		poc_idle_committed;
 +	u64			poc_busy_bit;	/* lazy commit: pre-shifted busy bit (0 = idle), lazy mode */
++	u8			poc_load;
 +#endif
 +
  #ifdef CONFIG_UCLAMP_TASK
  	/* Utilization clamp values based on CPU's RUNNABLE tasks */
  	struct uclamp_rq	uclamp[UCLAMP_CNT] ____cacheline_aligned;
-@@ -2473,6 +2478,8 @@ static inline struct task_group *task_group(struct task_struct *p)
+@@ -2473,6 +2479,8 @@ static inline struct task_group *task_group(struct task_struct *p)
  
  #endif /* !CONFIG_CGROUP_SCHED */
  
